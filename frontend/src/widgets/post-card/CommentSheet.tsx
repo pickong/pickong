@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
   flattenComments,
   useAddComment,
@@ -67,16 +67,10 @@ export function CommentSheet({
   const add = useAddComment(postId);
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<PostComment | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
   const focused = useCommentThread(postId, focusCommentId, open);
   const pinned = focusCommentId ? (focused.data ?? null) : null;
 
-  // 시트를 열 때는 입력창에 포커스하지 않음 (키보드가 올라와 댓글을 가리고 iOS에서 화면이 확대됨 #621)
-
-  // 답글 대상이 세팅되면 포커스
-  useEffect(() => {
-    if (replyTo) requestAnimationFrame(() => inputRef.current?.focus());
-  }, [replyTo]);
+  // 시트를 열 때와 답글 대상을 정할 때 모두 입력창에 포커스하지 않음 (키보드가 올라와 댓글을 가리고 iOS에서 화면이 확대됨 #621, #634)
 
   // 불러온 페이지를 펼치고 같은 id는 한 번만 (방금 쓴 댓글을 맨 위에 넣어 둬서 원래 자리 페이지에서 또 올 수 있음)
   // 맨 위에 보여 주는 댓글은 아래 목록에서 뺌 (같은 댓글이 두 번 보이지 않게)
@@ -177,7 +171,6 @@ export function CommentSheet({
           )}
           <div className="flex items-center gap-2">
             <input
-              ref={inputRef}
               value={text}
               onChange={(e) => handleChange(e.target.value)}
               placeholder={replyTo ? "답글 달기" : "댓글 달기"}
@@ -355,14 +348,10 @@ function CommentItem({
   const [editText, setEditText] = useState(comment.content ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [reporting, setReporting] = useState(false);
-  const editRef = useRef<HTMLTextAreaElement>(null);
   const update = useUpdateComment(postId);
   const remove = useDeleteComment(postId);
 
-  // 수정 모드 시작 시 textarea에 포커스
-  useEffect(() => {
-    if (editing) requestAnimationFrame(() => editRef.current?.focus());
-  }, [editing]);
+  // 수정 모드를 시작해도 textarea에 포커스하지 않음 (키보드가 올라와 화면을 가림 #634)
 
   const handleEditSave = () => {
     if (!editText.trim() || editText.trim() === comment.content) {
@@ -439,7 +428,6 @@ function CommentItem({
         ) : editing ? (
           <div className="mt-1 space-y-1">
             <textarea
-              ref={editRef}
               value={editText}
               onChange={(e) => setEditText(e.target.value)}
               rows={2}
