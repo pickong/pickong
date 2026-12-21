@@ -3,6 +3,7 @@ package com.pickong.placeimport.adapter.out.external.geocode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.pickong.common.domain.GeoPoint;
+import com.pickong.common.throttle.CallSpacer;
 import com.pickong.placeimport.application.dto.GeocodeResult;
 import com.pickong.placeimport.application.dto.GeocodeResult.Status;
 import com.sun.net.httpserver.HttpServer;
@@ -122,7 +123,7 @@ class JusoGeocodeAdapterTest {
                 return Optional.of(new GeoPoint(37.5, 127.0));
             }
         };
-        return new JusoGeocodeAdapter(properties, JsonMapper.builder().build(), converter);
+        return new JusoGeocodeAdapter(properties, JsonMapper.builder().build(), converter, new CallSpacer());
     }
 
     private void respond(com.sun.net.httpserver.HttpExchange exchange, String body) throws IOException {

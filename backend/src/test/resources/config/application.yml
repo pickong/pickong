@@ -23,6 +23,12 @@ pickong:
     juso:
       search-key: ""
       coord-key: ""
+  # 주소로 위치 찾기(#629)도 같은 승인키라 비웁니다
+  place:
+    address-search:
+      juso:
+        search-key: ""
+        coord-key: ""
   # 개발자 backend/.env의 카카오 REST API 키로 테스트가 실제 도보 경로 API를 부르지 않게 비웁니다
   route:
     kakao:

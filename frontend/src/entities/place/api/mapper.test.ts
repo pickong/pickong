@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SavedPlaceDto } from "./dto";
-import { toPlaceCluster, toPlaceDetail, toSavedPlace } from "./mapper";
+import { toAddressSearchResult, toPlaceCluster, toPlaceDetail, toSavedPlace } from "./mapper";
 
 describe("toPlaceCluster", () => {
   const dto = { lat: 37.5, lng: 127, count: 3, bounds: { west: 126.9, south: 37.4, east: 127.1, north: 37.6 } };
@@ -99,5 +99,19 @@ describe("toSavedPlace · 제보 자격", () => {
 
   it.each([undefined, null, "", "pending", "UNKNOWN"])("제보 상태 %s는 제보 이력 없음으로 다룬다", (status) => {
     expect(toSavedPlace({ ...dto, submissionStatus: status }).submissionStatus).toBeNull();
+  });
+});
+
+describe("toAddressSearchResult", () => {
+  it("빈 건물 이름은 null로 바꾸고 전체 개수를 그대로 둔다 (#629)", () => {
+    const result = toAddressSearchResult({
+      addresses: [
+        { id: "a", roadAddress: "서울특별시 성동구 왕십리로 83-21", jibunAddress: "성수동1가 685-700", buildingName: "아크로 서울포레스트", zipCode: "04769" },
+        { id: "b", roadAddress: "서울특별시 성동구 서울숲2길 17", jibunAddress: "성수동1가 668-80", buildingName: "", zipCode: "04765" },
+      ],
+      totalCount: 12,
+    });
+    expect(result.totalCount).toBe(12);
+    expect(result.addresses.map((a) => a.buildingName)).toEqual(["아크로 서울포레스트", null]);
   });
 });

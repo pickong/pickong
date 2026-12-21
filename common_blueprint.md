@@ -1147,6 +1147,22 @@ DB는 `collections.sale_enabled`와 `collection_versions` · `collection_version
 - `members`는 `{inquirers, repeat}`입니다. 기간 안에 문의한 서로 다른 회원 수와 그중 두 번 이상 문의한 회원 수이고, 취소한 문의도 셉니다. `repeat <= inquirers <= total`이며 회원 식별 정보는 응답에 넣지 않습니다.
 - 문의 내용(`content`)은 집계에도 응답에도 넣지 않습니다. 화면의 탈퇴 사유는 기존 `GET /admin/stats/withdrawals`를 따로 불러 함께 보여 줍니다.
 
+### 5.31 주소로 위치 찾기 (#629)
+
+내 장소를 지도에서 직접 지정할 때(게시물 장소 · 장소 직접 추가 · 링크 가져오기 위치 바로잡기) 주소를 검색해 그 위치로 지도를 옮깁니다. 행정안전부 도로명주소 API(검색 + 좌표제공)를 서버가 부릅니다. 카카오 · 네이버 지오코딩은 결과 저장 제한 때문에 쓰지 않습니다(5.18과 같음). 모두 로그인이 필요합니다.
+
+| 기능 | Method · 경로 | 성공 응답 |
+| --- | --- | --- |
+| 주소 검색 | `GET /addresses/search?q=` | 200 `{ addresses: AddressDto[], totalCount }`. 최대 10건 |
+| 위치 | `GET /addresses/{addressId}/location` | 200 `{ lat, lng }` (WGS84, 건물 기준) |
+
+- `AddressDto`: `{ id, roadAddress, jibunAddress, buildingName, zipCode }`. `id`는 위치를 받을 때 그대로 넘기는 값이고 화면은 해석하지 않습니다. `roadAddress`는 참고항목(괄호 안 동 이름)을 뺀 도로명주소, `buildingName`은 없으면 null입니다.
+- 검색 대상은 도로명 · 지번 주소와 건물 이름입니다. 가게 이름은 찾지 않습니다(장소 이름은 `/places/search`, 5.20).
+- `q`는 앞뒤 공백과 API가 받지 않는 특수문자(`%` `=` `<` `>` `[` `]`)를 빼고 2자 미만이면 부르지 않고 `{ addresses: [], totalCount: 0 }`입니다. 그 밖에 검색어 형식 때문에 거절된 경우도 빈 결과입니다.
+- `totalCount`가 `addresses` 수보다 많으면 화면은 더 자세히 입력하라고 안내합니다.
+- 위치는 건물 기준(출입구 등)이라 실제 위치와 조금 다를 수 있습니다. **화면은 지도를 이 위치로 옮기기만 하고, 사용자가 핀을 맞춘 뒤 확정합니다.** 좌표제공 API는 짧은 시간에 많이 부르면 막히므로, 사용자가 고른 1건만 부릅니다.
+- 오류: 400 `ADDRESS_QUERY_TOO_BROAD`(시도 이름만 넣음 · 결과가 너무 많음), 404 `ADDRESS_LOCATION_NOT_FOUND`(좌표가 없거나 하나로 정해지지 않음, 형식이 틀린 `addressId`), 503 `ADDRESS_SEARCH_UNAVAILABLE`(승인키가 없거나 API 호출 · 좌표 변환 실패). 어느 경우든 지도를 움직여 지정하는 방법은 그대로 씁니다.
+
 ## 6. 용어 대응표
 
 같은 개념이 화면·URL·DB·코드에서 다른 이름을 쓰는 경우가 있어 한곳에 정리합니다.

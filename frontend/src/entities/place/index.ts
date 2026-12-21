@@ -3,6 +3,8 @@ export type {
   MapPlace,
   PublicMapPlace,
   Place,
+  AddressMatch,
+  AddressSearchResult,
   PlaceCategory,
   PlaceCluster,
   PlaceDetail,
@@ -54,10 +56,13 @@ export {
   placeBoundsSpanMeters,
   quantizePlaceBounds,
 } from "./boundsQuery";
-export { mapCategoryApi, placeApi, savedPlaceApi, type CreateCustomPlaceInput, type SavePlacesInput } from "./api/placeApi";
+export { addressSearchKeyword } from "./addressQuery";
+export { addressApi, mapCategoryApi, placeApi, savedPlaceApi, type CreateCustomPlaceInput, type SavePlacesInput } from "./api/placeApi";
 export {
   placeKeys,
+  useAddressSearch,
   useCreateCustomPlace,
+  useLocateAddress,
   useDeleteSavedPlaces,
   useMapCategories,
   usePlaceDetail,

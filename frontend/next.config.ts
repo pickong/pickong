@@ -53,6 +53,8 @@ const BACKEND_PATHS = [
   // 지도 · 장소 검색은 MEMBER_MAP_BACKEND=1이 아니면 mock이라, mock 장소(p-momo 등)를 저장하면 백엔드가 거절합니다(400 · 404).
   "/api/v1/saved-places",
   "/api/v1/saved-places/:path*",
+  // 주소로 위치 찾기 (#629, common 5.31). 행정안전부 도로명주소 API는 백엔드만 부릅니다
+  "/api/v1/addresses/:path*",
   "/api/v1/admin/users/:path*",
   "/api/v1/admin/feeds/:path*",
   "/api/v1/admin/collections/:path*",

@@ -488,6 +488,8 @@ ERD와 API 명세서('보류' 제외)를 기준으로 정리한 **백엔드 아�
 | GET | `/places/{placeId}` | `PublicPlaceDetailUseCase.getVisibleTo` | 구현됨. 컨트롤러는 savedplace의 `MemberPlaceDetailController`(아래 savedplace 표). place는 활성 공개 장소와 보는 회원이 만든 비공개 장소(#312)의 사진 · 영업시간을 제공 |
 | GET | `/places/{placeId}/summary` | `PlaceQueryUseCase.getSummary` | 이후 설계. 클래스 없음 |
 | GET | `/places/search` | `MapPlaceSearchUseCase.search` | 구현됨(유스케이스 #366, HTTP #430, `MapPlaceSearchController`). 지도 장소 검색(common 5.20). 로그인 필수, `q` · 선택 `lat` · `lng`(둘 다 있을 때만 거리 정렬, 틀리면 400 `INVALID_INPUT`) · 선택 `address` · `bbox`(복합건물 범위 #264, 함께 보냄. 틀리거나 `lat` · `lng`와 함께 오면 400 `INVALID_INPUT`), 응답은 프론트 `PlaceDto` 배열(`isCustom` = 출처 `CUSTOM`, `businessHours` null), 최대 20곳(`MAX_RESULTS`, #432에서 8곳 → #521에서 되돌림). 검색어가 한글 자음 한 글자뿐이면(`HangulQueryPolicy.isSingleInitialConsonant`, 겹자음 제외) 조회하지 않고 빈 목록(#432). 고정 경로라 savedplace의 `GET /places/{placeId}`보다 먼저 선택됨 (`MapPlaceSearchControllerIntegrationTest`). 링크 가져오기의 `PlaceSearchUseCase`와 별개 |
+| GET | `/addresses/search` | `AddressSearchUseCase.search` | 구현됨 (#629, `AddressSearchController`). 주소로 위치 찾기(common 5.31). 행정안전부 도로명주소 검색 API(`AddressDirectoryPort` → `adapter/out/external/juso/JusoAddressAdapter`), 최대 10건 + `totalCount`. 검색어 정리 · 2자 미만 빈 결과는 서비스. 승인키는 링크 가져오기와 같은 `JUSO_SEARCH_API_KEY` · `JUSO_COORD_API_KEY`(설정 `pickong.place.address-search.juso.*`), 없으면 503 |
+| GET | `/addresses/{addressId}/location` | `AddressSearchUseCase.locate` | 구현됨 (#629). `addressId` = `행정구역코드-도로명코드-지하여부-본번-부번`을 좌표제공 API에 넘기고 UTM-K → WGS84는 PostGIS(`UtmkConverter`). 호출 사이 500ms 간격(5초 10번 제한)은 승인키 값을 키로 한 common `CallSpacer`로 지켜, 같은 키를 쓰는 placeimport의 `JusoGeocodeAdapter`와 간격을 함께 씀(한도가 승인키마다 걸릴 수 있어서, 한 서버 프로세스 안). 좌표 변환 DB 오류(`DataAccessException`)도 503 `ADDRESS_SEARCH_UNAVAILABLE`. API 호출 코드는 placeimport와 따로(합치기는 후속) |
 
 **지도 장소 묶기:** `bbox`가 있으면 혼자 있는 장소는 `places`, 묶은 장소는 `clusters`(`lat` · `lng` · `count` · `bounds`)로 나눠 돌려줍니다. 범위 안의 서로 다른 좌표가 200개 이하면 같은 좌표끼리만 묶고, 넘으면 격자로 묶습니다(칸 크기는 `MapGridPolicy`). 단, `system=true`(SYSTEM 장소)는 개수와 관계없이 **항상 격자로** 묶습니다. 밀도가 중간인 곳도 겹치는 만큼만 묶이고, 한 칸에 한 곳뿐이면 장소로 돌려줍니다(#255). 내 지도는 이 묶음을 GL 줌 12~16에서 쓰고, 17 이상에서는 묶지 않은 목록(`cluster=false`)을 씁니다. 지도마다 줌 값이 뜻하는 범위가 달라 줌이 아니라 좌표 수로 정합니다. `category`를 주면 그 카테고리만 셉니다. `cluster=false`는 묶지 않은 목록(이름순, 최대 500곳)이고 `clusters`는 비어 있습니다. `system=true`면 출처(`source_type`)가 `SYSTEM`인 장소만, `system=false`면 `SYSTEM`이 아닌 장소만 읽고, 없으면 전체입니다(내 지도는 지도 표시 범위가 `ALL`일 때만 `system=true`로 SYSTEM 장소를 조회하고, `SYSTEM`이 아닌 장소는 이 API로 그리지 않습니다. 게시물 장소는 `GET /feeds/places/in-bounds`, #300). `bbox`가 없으면 전체 장소를 한 번에 돌려주지 않도록 400(`INVALID_INPUT`)이고, 가로나 세로 한 변이 16km를 넘으면 400(`BOUNDS_TOO_LARGE`)입니다(`MapBoundsPolicy` → common `BoundingBox`, `/feeds/places/in-bounds`와 같은 규칙. 프론트는 15km를 넘으면 요청하지 않고, 범위를 바깥쪽으로 약 100m씩 넓혀 보내므로 여유를 둡니다). 범위 조회는 `places`의 `location::geometry` GiST 인덱스(V18)를 씁니다. 묶음 개수에는 회원이 이미 저장한 장소도 포함됩니다. SQL은 `PlaceMapQueryAdapter`에 있습니다.
 
@@ -1221,6 +1223,7 @@ backend/src/main/java/com/pickong/
 │   ├── web/                                  # CursorRequest, CursorPage<T>, PageResult<T>, @CurrentUser 리졸버
 │   ├── security/                             # LoginUser, AdminPrincipal, AccessTokenVerifier(interface)
 │   ├── persistence/                          # BaseTimeEntity, JpaConfig, PostGIS 변환기
+│   ├── throttle/                             # CallSpacer: 같은 키를 쓰는 외부 API 호출 사이 최소 간격 (모듈을 넘어 공유, #629)
 │   ├── websocket/                            # WebSocketConfig (/ws → 실제 /api/v1/ws, /app, /user, simple broker, heartbeat, 허용 Origin),
 │   │                                         # UserPushRelay(Redis 또는 서버 안 전달), StompExceptionHandler(공통 오류 → /user/queue/errors)
 │   └── config/                               # AsyncConfig(작업별 Executor), SchedulingConfig, ClockConfig, OpenApiConfig
@@ -1956,7 +1959,7 @@ ImportJobExecutionService.run(jobId)           트랜잭션 없이, 단계를 �
 
 1. **주소 정리** (`domain/policy/AddressNormalizer`): 괄호 · 특수문자를 빼고 도로명 + 건물번호(지하 포함) 또는 동 · 리 + 지번까지만 남김. 층 · 호수 · 건물명이 사라집니다(`테헤란로1길 42 B1층 1호` → `테헤란로1길 42`). 번호가 없으면(동네 이름만) 부르지 않습니다.
 2. **도로명주소 검색 API** (`/addrlink/addrLinkApi.do`, 10건): 결과가 한 페이지를 넘으면 고르지 않음. 도로명 주소이면 도로명 · 본번 · 부번 · 지하 여부 · (있으면) 시군구가 같은 결과가 **정확히 하나**일 때만 고르고, 결과가 하나여도 이 값이 다르면 쓰지 않습니다. 첫 번째 결과를 임의로 고르지 않습니다.
-3. **좌표제공 API** (`/addrlink/addrCoordApi.do`): 고른 결과의 `admCd · rnMgtSn · udrtYn · buldMnnm · buldSlno`로 `entX · entY`. 좌표가 여러 개이고 1m 넘게 다르면 쓰지 않습니다. 5초 10회 제한을 지키려고 호출 사이에 500ms를 둡니다.
+3. **좌표제공 API** (`/addrlink/addrCoordApi.do`): 고른 결과의 `admCd · rnMgtSn · udrtYn · buldMnnm · buldSlno`로 `entX · entY`. 좌표가 여러 개이고 1m 넘게 다르면 쓰지 않습니다. 5초 10회 제한을 지키려고 호출 사이에 500ms를 둡니다. 간격은 승인키 값을 키로 한 common `CallSpacer`로 지켜 같은 키를 쓰는 주소로 위치 찾기(place, #629)와 함께 씁니다.
 4. **좌표계 변환** (`PostgisUtmkConverter`): 좌표는 UTM-K(EPSG:5179, GRS80. 개발자센터 안내 · 자체 지도와 같은 좌표계)이고 PostGIS `ST_Transform(ST_SetSRID(ST_MakePoint(entX, entY), 5179), 4326)`으로 바꿉니다. 점은 (x = 경도, y = 위도)라 `ST_Y`가 위도입니다. 한국 범위를 벗어나면 버립니다. 원점 (1,000,000, 2,000,000) → 위도 38 · 경도 127.5를 테스트로 확인합니다.
 5. 실패 · 시간 초과(5초) · 결과 없음 · 여러 곳은 모두 좌표 없이 후보를 그대로 둡니다(작업 실패 아님).
 

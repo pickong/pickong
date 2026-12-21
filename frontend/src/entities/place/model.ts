@@ -125,3 +125,18 @@ export interface SaveResult {
   /** 이미 저장되어 있어 컬렉션에만 연결한 장소 */
   linkedPlaceIds: string[];
 }
+
+/** 주소 검색 결과 한 건 (#629, common 5.31). id는 위치를 받을 때 그대로 넘기고 해석하지 않습니다. */
+export interface AddressMatch {
+  id: string;
+  roadAddress: string;
+  jibunAddress: string;
+  buildingName: string | null;
+  zipCode: string;
+}
+
+export interface AddressSearchResult {
+  addresses: AddressMatch[];
+  /** 검색어에 맞는 전체 주소 수. addresses보다 많으면 더 자세히 입력하라고 안내합니다 */
+  totalCount: number;
+}

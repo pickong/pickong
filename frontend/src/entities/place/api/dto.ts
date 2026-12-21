@@ -86,3 +86,15 @@ export type PinColorsUpdateDto = Partial<{
   saved: Record<VisitStatus, string>;
   system: Record<PlaceCategory, string>;
 }>;
+
+/** GET /addresses/search (#629, common 5.31) */
+export interface AddressSearchDto {
+  addresses: { id: string; roadAddress: string; jibunAddress: string; buildingName: string | null; zipCode: string }[];
+  totalCount: number;
+}
+
+/** GET /addresses/{addressId}/location. 건물 기준 WGS84 */
+export interface AddressLocationDto {
+  lat: number;
+  lng: number;
+}

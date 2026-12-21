@@ -1,6 +1,7 @@
 package com.pickong.placeimport.adapter.out.external.geocode;
 
 import com.pickong.common.domain.GeoPoint;
+import com.pickong.common.throttle.CallSpacer;
 import com.pickong.placeimport.application.dto.GeocodeResult;
 import com.pickong.placeimport.application.dto.GeocodeResult.Status;
 import com.pickong.placeimport.application.port.out.AddressGeocodePort;
@@ -47,13 +48,15 @@ public class JusoGeocodeAdapter implements AddressGeocodePort {
     private final JusoProperties properties;
     private final JsonMapper json;
     private final PostgisUtmkConverter converter;
+    private final CallSpacer spacer;
     private volatile RestClient client;
-    private long lastCoordCallNanos;
 
-    public JusoGeocodeAdapter(JusoProperties properties, JsonMapper json, PostgisUtmkConverter converter) {
+    public JusoGeocodeAdapter(JusoProperties properties, JsonMapper json, PostgisUtmkConverter converter,
+                              CallSpacer spacer) {
         this.properties = properties;
         this.json = json;
         this.converter = converter;
+        this.spacer = spacer;
     }
 
     @Override
@@ -213,19 +216,22 @@ public class JusoGeocodeAdapter implements AddressGeocodePort {
         }
     }
 
-    /** 좌표제공 API는 짧은 시간에 많이 부르면 막히므로 호출 사이 간격을 둡니다. */
-    private synchronized void waitForCoordSlot() {
-        long interval = properties.coordInterval().toNanos();
-        long wait = lastCoordCallNanos + interval - System.nanoTime();
-        if (lastCoordCallNanos != 0 && wait > 0) {
-            try {
-                Thread.sleep(wait / 1_000_000, (int) (wait % 1_000_000));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new RestClientException("좌표제공 API 대기 중 중단됨");
-            }
+    /**
+     * 좌표제공 API는 짧은 시간에 많이 부르면 막히므로 호출 사이 간격을 둡니다. 한도가 승인키마다 걸릴 수 있어
+     * 승인키 값을 키로 삼아, 같은 키를 쓰는 주소로 위치 찾기(place의 {@code JusoAddressAdapter})와 간격을 함께 지킵니다.
+     */
+    private void waitForCoordSlot() {
+        try {
+            spacer.await(coordSpacingKey(properties.coordKey()), properties.coordInterval());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RestClientException("좌표제공 API 대기 중 중단됨");
         }
-        lastCoordCallNanos = System.nanoTime();
+    }
+
+    /** place의 {@code JusoAddressAdapter.coordSpacingKey}와 같은 규칙이어야 합니다. */
+    static String coordSpacingKey(String coordKey) {
+        return "juso-coord:" + coordKey;
     }
 
     private RestClient client() {

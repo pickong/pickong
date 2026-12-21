@@ -849,7 +849,7 @@ export async function getFeed(id: Id): Promise<Feed> {
 | `NEXT_PUBLIC_NAVER_MAP_GL` | (선택) `true`면 Style ID 없이 GL 벡터맵만 사용 |
 | `NEXT_PUBLIC_FIREBASE_API_KEY` · `_PROJECT_ID` · `_MESSAGING_SENDER_ID` · `_APP_ID` · `_VAPID_KEY` | 웹 푸시(FCM, 8.11). Firebase 웹 앱 설정값과 웹 푸시 인증서 공개 키. 비밀은 아니지만 문서 · 코드에 값을 적지 않음. 비우면 '이 기기에서 알림 받기'가 막히고 나머지는 그대로 |
 
-**외부 API 키가 필요한 호출은 브라우저에서 직접 하지 않고** 백엔드를 거칩니다. 장소 검색(`GET /api/v1/places/search`)은 외부 지도 API가 아니라 백엔드가 우리 DB를 검색합니다(common 5.20, #366 · #430). 장소 상세와 같이 `BACKEND_URL` + `MEMBER_MAP_BACKEND=1`일 때만 백엔드로 가고(`src/proxy.ts`, 검색 결과를 눌러 여는 상세도 백엔드라야 하므로), 그 밖에는 mock이 응답합니다. 지도 탭 검색은 세션의 마지막 지도 중심을 약 100m 단위로 반올림해 `lat` · `lng`로 보냅니다(`entities/place/searchCenter.ts`).
+**외부 API 키가 필요한 호출은 브라우저에서 직접 하지 않고** 백엔드를 거칩니다. 장소 검색(`GET /api/v1/places/search`)은 외부 지도 API가 아니라 백엔드가 우리 DB를 검색합니다(common 5.20, #366 · #430). 장소 상세와 같이 `BACKEND_URL` + `MEMBER_MAP_BACKEND=1`일 때만 백엔드로 가고(`src/proxy.ts`, 검색 결과를 눌러 여는 상세도 백엔드라야 하므로), 그 밖에는 mock이 응답합니다. 지도 탭 검색은 세션의 마지막 지도 중심을 약 100m 단위로 반올림해 `lat` · `lng`로 보냅니다(`entities/place/searchCenter.ts`). 주소로 위치 찾기(`GET /api/v1/addresses/search` · `/addresses/{id}/location`, common 5.31, #629)도 행정안전부 API를 백엔드가 부르며 `BACKEND_PATHS`에 있습니다. "주소로 찾기" 버튼은 좌표를 고르는 지도 화면 두 곳에 있습니다. 장소 직접 지정(`features/create-custom-place`의 `CustomPlaceFlow` 지도 단계)은 검색 패널을 여는 동안 지도를 내리고, 닫으면 찾은 위치 또는 마지막으로 맞춘 중심에서 다시 그립니다(지도는 처음 위치만 받음). 그래서 결과를 고르지 않고 닫아도 핀이 그대로이고, 보이는 핀과 '이 위치로 지정'의 좌표가 같습니다. 장소 직접 추가(`/places/new`, 자체 지도에서 고른 뒤 `CustomPlaceFlow` 입력 단계로 감)는 같은 `AddressSearchPanel`을 시트로 열어 지도를 그대로 두고, 고르면 `focus`로 옮깁니다. 이동이 끝나 `onCameraChange`가 새 중심을 넘길 때까지 확정 버튼을 막고, 이동이 끝나면 쓴 `focus`를 비웁니다(남기면 '좌표 다시 선택'으로 돌아와 지도를 새로 그릴 때 그 주소로 다시 옮겨 가 맞춘 핀을 잃음). 검색어를 바꾸거나 지운 직후에는 이전 결과를 고를 수 없습니다.
 
 ### 8.7 지도 SDK 경계
 

@@ -239,6 +239,12 @@ pickong:
     juso:
       search-key: ${JUSO_SEARCH_API_KEY:}
       coord-key: ${JUSO_COORD_API_KEY:}
+  # 장소 직접 지정의 주소로 위치 찾기 (#629). 링크 가져오기와 같은 행정안전부 승인키를 씁니다. 없으면 주소 검색만 503
+  place:
+    address-search:
+      juso:
+        search-key: ${JUSO_SEARCH_API_KEY:}
+        coord-key: ${JUSO_COORD_API_KEY:}
   # 동선 추천의 실제 도보 경로 (#405). 2km 이하 장소 쌍만 부르고, 더 멀거나 키가 없으면 직선거리 어림값
   route:
     kakao:

@@ -3,16 +3,18 @@ import type { LatLng, LatLngBounds } from "@/shared/lib/geo";
 import { isPlaceBoundsQueryAllowed, placeBoundsCacheKey, quantizePlaceBounds } from "../boundsQuery";
 import { FILTER_CATEGORIES } from "../categories";
 import { DEFAULT_PIN_COLORS } from "../pinColors";
+import { addressSearchKeyword } from "../addressQuery";
 import { isSearchablePlaceQuery } from "../placeSearchQuery";
 import { roundSearchCenter } from "../searchCenter";
 import type { PlaceCategory, PlaceCluster, PlacesInBounds } from "../model";
-import { mapCategoryApi, pinColorApi, placeApi, savedPlaceApi, type SavePlacesInput, type UpdateSavedPlacesInput } from "./placeApi";
+import { addressApi, mapCategoryApi, pinColorApi, placeApi, savedPlaceApi, type SavePlacesInput, type UpdateSavedPlacesInput } from "./placeApi";
 
 export const placeKeys = {
   all: ["places"] as const,
   details: () => [...placeKeys.all, "detail"] as const,
   detail: (id: string) => [...placeKeys.details(), id] as const,
   search: (q: string, center: LatLng | null = null) => [...placeKeys.all, "search", q, center] as const,
+  addressSearch: (keyword: string) => ["addresses", "search", keyword] as const,
   bounds: () => [...placeKeys.all, "bounds"] as const,
   clusters: () => [...placeKeys.all, "cluster"] as const,
   inBounds: (key: string, category: PlaceCategory | null, options: PlaceBoundsOptions = {}) =>
@@ -133,6 +135,24 @@ export const usePlaceSearch = (q: string, center: LatLng | null = null) => {
     staleTime: 60_000,
   });
 };
+
+/**
+ * 주소 검색 (#629). 서버와 같은 규칙으로 정리한 검색어가 2자 미만이면 보내지 않습니다(addressQuery.ts).
+ * 주소는 거의 바뀌지 않아 오래 둡니다.
+ */
+export const useAddressSearch = (q: string) => {
+  const keyword = addressSearchKeyword(q) ?? "";
+  return useQuery({
+    queryKey: placeKeys.addressSearch(keyword),
+    queryFn: ({ signal }) => addressApi.search(keyword, signal),
+    enabled: keyword !== "",
+    staleTime: 10 * 60_000,
+    retry: false,
+  });
+};
+
+/** 고른 주소의 위치. 고를 때 한 번만 부르므로 캐시하지 않습니다 (좌표제공 API 호출 제한) */
+export const useLocateAddress = () => useMutation({ mutationFn: addressApi.locate });
 
 /** 저장 장소가 바뀌면 영향받는 데이터: 저장 목록, 장소 상세, 컬렉션 장소 수 */
 function useInvalidateSaved() {

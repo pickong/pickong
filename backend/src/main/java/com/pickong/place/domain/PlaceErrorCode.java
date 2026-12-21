@@ -31,7 +31,13 @@ public enum PlaceErrorCode implements ErrorCode {
     /** 핀 색 설정의 키가 빠졌거나, 모르는 방문 상태 · 카테고리 · 색이 있음 */
     INVALID_PIN_COLORS(400, "핀 색 설정을 확인해 주세요."),
     /** 지도 카테고리 칩 설정(#296): 목록이 없거나, 문자열이 아니거나, 모르는 카테고리 · 중복이 있음 */
-    INVALID_MAP_CATEGORIES(400, "카테고리 설정을 확인해 주세요.");
+    INVALID_MAP_CATEGORIES(400, "카테고리 설정을 확인해 주세요."),
+    /** 주소 검색(#629): 시도 이름만 넣었거나 결과가 너무 많아 행정안전부 API가 거절함 */
+    ADDRESS_QUERY_TOO_BROAD(400, "주소를 조금 더 자세히 입력해 주세요."),
+    /** 주소 검색(#629): 고른 주소의 좌표가 없거나 하나로 정해지지 않음, 형식이 틀린 주소 id */
+    ADDRESS_LOCATION_NOT_FOUND(404, "이 주소의 위치를 찾지 못했어요. 지도를 움직여 위치를 맞춰 주세요."),
+    /** 주소 검색(#629): 승인키가 없거나 행정안전부 API 호출 · 좌표 변환에 실패함 */
+    ADDRESS_SEARCH_UNAVAILABLE(503, "지금은 주소 검색을 쓸 수 없어요. 지도를 움직여 위치를 맞춰 주세요.");
 
     private final int status;
     private final String message;

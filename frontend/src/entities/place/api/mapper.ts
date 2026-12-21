@@ -1,6 +1,6 @@
-import type { MapPlace, Place, PlaceCluster, PlaceDetail, PlacesInBounds, SavedPlace, SavedPlacePhoto, SavedPlaceSubmissionStatus } from "../model";
+import type { AddressSearchResult, MapPlace, Place, PlaceCluster, PlaceDetail, PlacesInBounds, SavedPlace, SavedPlacePhoto, SavedPlaceSubmissionStatus } from "../model";
 import { normalizeSavedPinColors, normalizeSystemPinColors, type PinColors } from "../pinColors";
-import type { PinColorsDto, PlaceClusterDto, PlaceDetailDto, PlaceDto, PlacesInBoundsDto, PublicMapPlaceDto, SavedPlaceDto, SavedPlacePhotoDto } from "./dto";
+import type { AddressSearchDto, PinColorsDto, PlaceClusterDto, PlaceDetailDto, PlaceDto, PlacesInBoundsDto, PublicMapPlaceDto, SavedPlaceDto, SavedPlacePhotoDto } from "./dto";
 
 export const toPlace = (dto: PlaceDto): Place => ({
   id: dto.id,
@@ -81,4 +81,15 @@ export const toPlaceDetail = (dto: PlaceDetailDto): PlaceDetail => ({
 export const toPinColors = (dto: PinColorsDto): PinColors => ({
   saved: normalizeSavedPinColors(dto.saved),
   system: normalizeSystemPinColors(dto.system),
+});
+
+export const toAddressSearchResult = (dto: AddressSearchDto): AddressSearchResult => ({
+  addresses: dto.addresses.map(({ id, roadAddress, jibunAddress, buildingName, zipCode }) => ({
+    id,
+    roadAddress,
+    jibunAddress,
+    buildingName: buildingName || null,
+    zipCode,
+  })),
+  totalCount: dto.totalCount,
 });
