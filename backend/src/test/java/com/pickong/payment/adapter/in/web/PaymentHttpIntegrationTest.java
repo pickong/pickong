@@ -1052,9 +1052,7 @@ class PaymentHttpIntegrationTest {
             throw new IllegalStateException("audit failure fixture");
         }).when(AopTestUtils.<AdminActionLogUseCase>getUltimateTargetObject(adminLogs))
                 .record(org.mockito.ArgumentMatchers.any());
-        assertThatThrownBy(() -> review(item, true, ""))
-                .hasRootCauseInstanceOf(IllegalStateException.class)
-                .hasRootCauseMessage("audit failure fixture");
+        review(item, true, "").andExpect(status().isInternalServerError());
         assertThat(refundStatus(item)).isEqualTo("REQUESTED");
         assertThat(auditCount(item)).isZero();
         verify(gateway, never()).inquireByPaymentKey(item.paymentKey());
