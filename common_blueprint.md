@@ -114,14 +114,19 @@ pickong/
 - HTTP 상태 코드와 `code`(대문자 스네이크)로 분기하고, 프론트는 `message`를 그대로 표시합니다. `status`는 HTTP 상태와 같은 값입니다(기존 응답 · 테스트 호환).
 - 백엔드 오류 코드는 모듈마다 `ErrorCode`를 구현한 enum으로 둡니다 (`FeedErrorCode`, 공통은 `CommonErrorCode`).
 - 입력값 검증 실패는 400 + `code: "INVALID_INPUT"`. 필드별 오류가 필요하면 `errors: [{ "field", "message" }]`를 추가합니다 (제안).
+- 모든 오류는 이 형식으로 나갑니다. 업무 오류(`BusinessException`)뿐 아니라 Spring이 요청을 처리하다 낸 예외도 `GlobalExceptionHandler`가 바꾸고, 처리하지 못한 예외는 500 `INTERNAL_SERVER_ERROR`로 응답합니다(#637).
+- `message`에는 오류 코드의 문구나 직접 쓴 검증 메시지만 넣습니다. 예외 원문(클래스 이름 · 입력값 · SQL)은 넣지 않고 서버 로그에만 남깁니다.
 
 | 상태 | 언제 |
 | --- | --- |
-| 400 | 입력값 오류, 규칙 위반 (예: 가격이 100원 단위가 아님) |
+| 400 | 입력값 오류, 규칙 위반 (예: 가격이 100원 단위가 아님). 필수 파라미터 누락, 경로 · 쿼리 값의 타입 오류, 읽을 수 없는 본문(깨진 JSON · 없는 enum 값 · 빈 본문)도 `INVALID_INPUT` |
 | 401 | 회원 API는 재발급(`/auth/refresh`)을 한 번 시도하고 실패하면 로그인 화면으로 이동. 별도 계정인 관리자 API의 401은 회원 재발급 없이 오류 표시 |
 | 403 | 로그인했지만 권한 없음 (`FORBIDDEN`, 예: 다른 사람의 일정 수정). 상태를 바꾸는 요청의 CSRF 토큰이 없거나 틀리면 `INVALID_CSRF_TOKEN` → 프론트는 `XSRF-TOKEN` 쿠키를 다시 읽어 한 번 재시도 |
-| 404 | 없거나, **존재 자체를 숨겨야 하는** 비공개 리소스 |
+| 404 | 없거나, **존재 자체를 숨겨야 하는** 비공개 리소스. 없는 API 경로는 `NOT_FOUND`(로그인하지 않은 요청은 401이 먼저) |
+| 405 | 경로는 있지만 그 HTTP 메서드를 받지 않음 (`METHOD_NOT_ALLOWED`) |
 | 409 | 중복 (이미 팔로우함, 이미 구매함, 사용자명 중복) |
+| 415 | 본문의 `Content-Type`을 받지 않음, 예: JSON API에 `text/plain` (`UNSUPPORTED_MEDIA_TYPE`) |
+| 500 | 예상하지 못한 서버 오류 (`INTERNAL_SERVER_ERROR`). 원인은 서버 로그에만 남김 |
 
 ### 5.3 인증
 
