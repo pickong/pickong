@@ -7,6 +7,8 @@ import org.springframework.context.MessageSourceResolvable;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -111,6 +113,16 @@ public class GlobalExceptionHandler {
         return respond(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE);
     }
 
+    // ── 401 · 403 인증 · 인가 오류 ────────────────────────────────────
+
+    // 컨트롤러 · 서비스에서 던진 인증 · 인가 예외는 응답을 만들지 않고 다시 던짐
+    // Spring Security(ExceptionTranslationFilter)가 받아 로그인하지 않았으면 401 UNAUTHORIZED, 로그인했으면 403 FORBIDDEN으로 응답함
+    // 이 핸들러가 없으면 아래 안전망에 잡혀 500이 됨
+    @ExceptionHandler({AccessDeniedException.class, AuthenticationException.class})
+    public void rethrowSecurityException(RuntimeException e) {
+        throw e;
+    }
+
     // ── 409 · 500 서버 · DB 오류 ─────────────────────────────────────
 
     // DB 무결성 오류 처리
@@ -130,8 +142,8 @@ public class GlobalExceptionHandler {
     // 위에서 처리하지 않은 모든 예외 (안전망)
     // - 따로 처리하지 않은 Spring MVC 예외(406 등)는 Spring이 정한 상태 코드를 지킴. 4xx는 INVALID_INPUT 문구로 응답
     // - 그 외(불변식 위반 IllegalStateException, NPE 등)는 서버 버그이므로 스택을 로그로 남기고 500으로 응답
-    // - 응답 상태를 직접 정하는 예외(ResponseStatusException, 메서드 보안의 AccessDeniedException 등)를 쓰게 되면
-    //   이 안전망에 500으로 잡히지 않도록 위에 전용 핸들러를 먼저 추가할 것
+    // - 응답 상태를 직접 정하는 예외(ResponseStatusException 등)를 쓰게 되면
+    //   이 안전망에 500으로 잡히지 않도록 위에 전용 핸들러를 먼저 추가할 것 (인증 · 인가 예외는 위에서 다시 던짐)
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpectedException(Exception e) {
         if (e instanceof org.springframework.web.ErrorResponse springError) {
