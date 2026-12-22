@@ -59,6 +59,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Map;
@@ -158,8 +159,9 @@ class PaymentHttpIntegrationTest {
                     .isEqualTo("APPROVING");
             assertThat(jdbc.queryForObject("SELECT payment_key FROM payments WHERE order_id = ?", String.class, orderId))
                     .isEqualTo(paymentKey);
+            // 구매 시각이 승인 시각이 되므로 지금 시각을 씀. 날짜를 고정하면 환불 기간(168시간)이 지나 환불 테스트가 깨짐
             return GatewayApproval.succeeded(paymentKey, orderId, invocation.getArgument(2),
-                    OffsetDateTime.parse("2026-12-04T12:00:00Z"), "CARD");
+                    OffsetDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.MICROS), "CARD");
         });
         when(gateway.cancel(anyString(), anyString(), anyInt(), anyString())).thenReturn(GatewayCancellation.succeeded());
     }
