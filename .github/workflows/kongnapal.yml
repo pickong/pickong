@@ -1,0 +1,243 @@
+name: kongnapal
+
+on:
+  # pull_request는 충돌이 난 PR에서 실행되지 않으므로 pull_request_target을 쓴다.
+  # (base 브랜치의 워크플로로 돌고, PR 코드를 체크아웃하지 않으므로 안전하다)
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, review_requested, closed]
+  pull_request_review:
+    types: [submitted]
+  schedule:
+    - cron: '3 0 * * 1-5' # 평일 09:03 KST (cron은 UTC 기준)
+  workflow_dispatch: # Actions 탭에서 수동 실행 (승인 대기 목록 확인용)
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      # PR이 병합되면, 그 병합 때문에 다른 열린 PR에 충돌이 생겼는지 git으로 직접 확인한다.
+      # (PR 코드는 실행하지 않고 merge-tree로 비교만 한다)
+      - if: github.event_name == 'pull_request_target' && github.event.action == 'closed' && github.event.pull_request.merged
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+          fetch-depth: 0
+
+      - uses: actions/github-script@v8
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+        with:
+          script: |
+            const COLOR = { blue: 0x3498db, green: 0x2ecc71, red: 0xe74c3c, yellow: 0xf1c40f, purple: 0x9b59b6, gray: 0x95a5a6 };
+            const p = context.payload;
+            const cut = (s, n) => (s.length > n ? s.slice(0, n - 3) + '...' : s);
+            const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+            const names = (list) => list.join(', ');
+            const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+            // 아침 승인 대기 목록 첫 문장 (매번 하나를 무작위로 고름)
+            const PENDING_LINES = [
+              '이제 작업하려 왔슈? 어제 한 작업이 이정도 남아있슈다.',
+              '좋은아침이어유 오늘치 작업은 이정도여유',
+              '아따 어제 다 못한게 남았어유.',
+              '어서와유 피곤혀? 나도 피곤혀~ 오늘치 pr은 이정도여유',
+              '나도 일하기 귀찮은데 할건 해야제. 오늘 대기중인 pr이여유.',
+            ];
+            const NO_PENDING_LINES = [
+              '어셔와유. 오늘은 밀린 pr이 없어유. 바로 작업하면 되것슈',
+              '좋은 아침이어유. 오늘은 아무것도 없긴한디 그래도 안하면 섭섭허제',
+              '왠일로 오늘은 암것도 없디야? 바로 자기 할일 하면 되것슈',
+              '알릴게 없는데 알리는 것도 일이어유.',
+              'pr은 저 멀리 두고 왔슈. 자기 할일 하면 되어유.',
+            ];
+
+            // 메시지 하나에 embed는 10개까지
+            async function send(embeds) {
+              const res = await fetch(
+                `https://discord.com/api/v10/channels/${process.env.DISCORD_CHANNEL_ID}/messages`,
+                {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({ embeds, allowed_mentions: { parse: [] } }),
+                },
+              );
+              if (!res.ok) throw new Error(`Discord 전송 실패: ${res.status} ${await res.text()}`);
+            }
+
+            // GitHub는 충돌 여부를 PR이 열린 뒤 따로 계산하므로, 결과가 나올 때까지 잠시 기다린다.
+            // true: 충돌 없음, false: 충돌, null: 끝내 확인 못 함
+            async function isMergeable(number) {
+              for (let i = 0; i < 6; i++) {
+                const { data } = await github.rest.pulls.get({ ...context.repo, pull_number: number });
+                if (data.mergeable !== null) return data.mergeable;
+                await sleep(5000);
+              }
+              return null;
+            }
+
+            // 리뷰어별 마지막 승인/수정 요청 (단순 코멘트 제외)
+            async function reviewStates(number) {
+              const data = await github.graphql(
+                `query($owner: String!, $repo: String!, $number: Int!) {
+                  repository(owner: $owner, name: $repo) {
+                    pullRequest(number: $number) {
+                      latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
+                    }
+                  }
+                }`,
+                { ...context.repo, number },
+              );
+              const states = {};
+              for (const r of data.repository.pullRequest.latestOpinionatedReviews.nodes) {
+                if (r.author) states[r.author.login] = r.state;
+              }
+              return states;
+            }
+
+            // git merge-tree: 종료 코드 0이면 충돌 없음, 1이면 충돌
+            async function hasConflict(base, head) {
+              const { exitCode, stderr } = await exec.getExecOutput(
+                'git', ['merge-tree', '--write-tree', '--name-only', base, head],
+                { ignoreReturnCode: true, silent: true },
+              );
+              if (exitCode > 1) throw new Error(`merge-tree 실패: ${stderr}`);
+              return exitCode === 1;
+            }
+
+            // 병합 직전 base와는 충돌이 없었는데 병합 직후 base와 충돌하는 열린 PR
+            async function conflictsCausedBy(merged) {
+              const before = `${merged.merge_commit_sha}^1`;
+              const after = merged.merge_commit_sha;
+              const open = await github.paginate(github.rest.pulls.list, {
+                ...context.repo, state: 'open', base: merged.base.ref, per_page: 100,
+              });
+              const result = [];
+              for (const pr of open.filter((o) => !o.draft)) {
+                const head = `refs/remotes/pr/${pr.number}`;
+                await exec.exec('git', ['fetch', '--quiet', 'origin', `+refs/pull/${pr.number}/head:${head}`]);
+                if ((await hasConflict(after, head)) && !(await hasConflict(before, head))) result.push(pr);
+              }
+              return result;
+            }
+
+            const byState =(states, state) => Object.keys(states).filter((u) => states[u] === state);
+
+            // 알림 형식: 제목 "[태그] 번호번 / PR 제목" → PR 링크 → 콩나팔이 대사 → (필요하면) 덧붙일 정보
+            function card(tag, pr, line, color, extra = []) {
+              const description = [pr.html_url, line, ...(extra.length ? [extra.join('\n')] : [])].join('\n\n');
+              return { title: cut(`[${tag}] ${pr.number}번 / ${pr.title}`, 256), url: pr.html_url, description, color };
+            }
+
+            // 1. PR 상태 변경
+            async function prEmbed() {
+              const pr = p.pull_request;
+
+              if (p.action === 'closed') {
+                if (!pr.merged) return card('닫힘', pr, '이 PR은 닫혔어유.', COLOR.gray);
+                const embeds = [card('병합', pr, '병합됐어유.', COLOR.purple)];
+                for (const c of await conflictsCausedBy(pr)) {
+                  embeds.push(card('충돌', c, `${pr.number}번 PR이 병합되면서 이 PR에 충돌이 났어유. 충돌을 해결해 주셔유.`, COLOR.red));
+                }
+                return embeds;
+              }
+
+              if (p.action === 'review_requested') {
+                // PR을 열면서 지정한 리뷰어는 따로 알리지 않는다(등록 알림과 겹침).
+                if (Date.parse(pr.updated_at) - Date.parse(pr.created_at) < 60000) return null;
+                const reviewer = p.requested_reviewer?.login ?? p.requested_team?.name;
+                return card('리뷰 요청', pr, `${reviewer}씨, 리뷰 좀 봐주셔유~.`, COLOR.yellow);
+              }
+
+              // opened, reopened, ready_for_review
+              if (pr.draft) return card('초안', pr, '아직 초안이래유. 다 되면 다시 알려드릴게유~', COLOR.gray);
+              if ((await isMergeable(pr.number)) === false) {
+                return card('충돌', pr, `${pr.base.ref} 브랜치와 충돌이 났슈. 충돌을 해결해 주셔유.`, COLOR.red);
+              }
+              const [tag, line] = {
+                opened: ['등록', 'PR 올라왔어유~ 리뷰 좀 봐주셔유.'],
+                reopened: ['재오픈', 'PR이 다시 열렸어유~ 리뷰 좀 봐주셔유.'],
+                ready_for_review: ['리뷰 준비', '이제 리뷰 받을 준비 됐대유~ 봐주셔유.'],
+              }[p.action];
+              return card(tag, pr, line, COLOR.blue);
+            }
+
+            // 2. 리뷰 결과 (단순 코멘트는 제외, 리뷰 본문은 가져오지 않음)
+            async function reviewEmbed() {
+              const state = p.review.state.toUpperCase();
+              if (state !== 'APPROVED' && state !== 'CHANGES_REQUESTED') return null;
+              const pr = p.pull_request;
+              const reviewer = p.review.user.login;
+
+              const states = await reviewStates(pr.number);
+              states[reviewer] = state; // 방금 남긴 리뷰가 조회에 늦게 잡혀도 반영되도록
+              const approvers = byState(states, 'APPROVED');
+              const blockers = byState(states, 'CHANGES_REQUESTED');
+
+              if (state === 'APPROVED' && !blockers.length) {
+                return card('승인', pr, '승인 났어유~ 이제 병합해도 되겄슈.', COLOR.green, [`승인: ${names(approvers)}`]);
+              }
+              if (state === 'APPROVED') {
+                return card('승인 · 아직 막힘', pr, '승인은 났는디, 아직 막아둔 분이 있어유. 좀 더 봐야겄슈.', COLOR.yellow,
+                  [`승인: ${reviewer}`, `막은 사람: ${names(blockers)}`]);
+              }
+              if (approvers.length) {
+                return card('다시 막힘', pr, '승인 났었는디 다시 막혔어유. 확인하고 고쳐주셔유~', COLOR.red,
+                  [`막은 사람: ${reviewer}`, `승인했던 사람: ${names(approvers)}`]);
+              }
+              return card('수정 요청', pr, '수정해 달라는디유?.', COLOR.red, [`막은 사람: ${reviewer}`]);
+            }
+
+            // 3. 승인 대기 목록 (매일 아침 / 수동 실행)
+            async function pendingEmbed() {
+              const data = await github.graphql(
+                `query($owner: String!, $repo: String!) {
+                  repository(owner: $owner, name: $repo) {
+                    pullRequests(states: OPEN, first: 50, orderBy: {field: CREATED_AT, direction: ASC}) {
+                      nodes {
+                        number title url isDraft createdAt mergeable
+                        author { login }
+                        latestOpinionatedReviews(first: 20) { nodes { state author { login } } }
+                      }
+                    }
+                  }
+                }`,
+                context.repo,
+              );
+              const pending = data.repository.pullRequests.nodes
+                .filter((pr) => !pr.isDraft)
+                .map((pr) => {
+                  const reviews = pr.latestOpinionatedReviews.nodes;
+                  const approved = reviews.some((r) => r.state === 'APPROVED');
+                  const blockers = reviews.filter((r) => r.state === 'CHANGES_REQUESTED').map((r) => r.author?.login ?? '알 수 없음');
+                  return { ...pr, approved, blockers };
+                })
+                .filter((pr) => !pr.approved || pr.blockers.length);
+              if (!pending.length) {
+                return { title: '[승인 대기] 없음', description: pick(NO_PENDING_LINES), color: COLOR.green };
+              }
+              const lines = pending.slice(0, 15).map((pr) => {
+                const days = Math.floor((Date.now() - new Date(pr.createdAt)) / 86400000);
+                const tags = [];
+                if (pr.mergeable === 'CONFLICTING') tags.push('충돌');
+                if (pr.blockers.length) tags.push(`막힘: ${names(pr.blockers)}`);
+                const tag = tags.length ? ` **[${tags.join(' / ')}]**` : '';
+                return `[${pr.number}번 / ${cut(pr.title, 80)}](${pr.url}) - ${pr.author?.login ?? '알 수 없음'} (${days}일째)${tag}`;
+              });
+              if (pending.length > 15) lines.push(`외 ${pending.length - 15}개`);
+              const description = `${pick(PENDING_LINES)}\n\n${lines.join('\n')}`;
+              return { title: `[승인 대기] ${pending.length}개`, description, color: COLOR.yellow };
+            }
+
+            const handlers = { pull_request_target: prEmbed, pull_request_review: reviewEmbed };
+            const result = await (handlers[context.eventName] ?? pendingEmbed)();
+            const embeds = [result].flat().filter(Boolean);
+            if (!embeds.length) core.info('보낼 알림이 없습니다.');
+            for (let i = 0; i < embeds.length; i += 10) await send(embeds.slice(i, i + 10));
