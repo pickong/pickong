@@ -51,6 +51,12 @@ async function uploadDraftPhoto(photo: DraftPhoto): Promise<number> {
  * 저장하면 게시물 화면으로 돌아가고, 나가면(뒤로가기) 게시물 화면으로
  */
 export function ComposeFlow({ editing }: { editing?: Post } = {}) {
+  // cacheComponents 때문에 화면을 나가도 state가 남아서, 새 이동(push, replace)이면 key가 바뀌어 새로 만들고 뒤로가기는 복원함 (#639)
+  const { bfcacheId } = useRouter();
+  return <ComposeFlowBody key={bfcacheId} editing={editing} />;
+}
+
+function ComposeFlowBody({ editing }: { editing?: Post }) {
   const params = useSearchParams();
   const fromPlan = params.get("fromPlan");
   const { data: plan } = usePlan(fromPlan ?? "");
