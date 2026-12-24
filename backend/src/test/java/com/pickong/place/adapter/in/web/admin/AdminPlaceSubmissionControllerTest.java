@@ -125,7 +125,7 @@ class AdminPlaceSubmissionControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.code").value("PLACE_SUBMISSION_NOT_FOUND"))
-                .andExpect(jsonPath("$.message").value("제보를 찾을 수 없어요."));
+                .andExpect(jsonPath("$.message").value("제보를 찾을 수 없습니다."));
     }
 
     @Test
@@ -194,7 +194,7 @@ class AdminPlaceSubmissionControllerTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.code").value("ALREADY_REVIEWED"))
-                .andExpect(jsonPath("$.message").value("이미 처리한 제보예요."));
+                .andExpect(jsonPath("$.message").value("이미 처리한 제보입니다."));
     }
 
     @Test

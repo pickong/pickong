@@ -250,7 +250,7 @@ class PayoutAccountIntegrationTest {
         mvc.perform(get("/api/v1/me/creator/payout-account").servletPath("/api/v1").cookie(access))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("PAYOUT_ACCOUNT_UNAVAILABLE"))
-                .andExpect(jsonPath("$.message").value("정산 계좌를 처리할 수 없어요."));
+                .andExpect(jsonPath("$.message").value("정산 계좌를 처리할 수 없습니다."));
         mvc.perform(get("/api/v1/me/creator").servletPath("/api/v1").cookie(access))
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.code").value("PAYOUT_ACCOUNT_UNAVAILABLE"));
