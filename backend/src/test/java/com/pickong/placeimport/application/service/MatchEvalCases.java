@@ -102,6 +102,47 @@ final class MatchEvalCases {
         return cases;
     }
 
+    /**
+     * 기존 상황이 재지 못하는 입력. 단계 사이의 비교가 흔들리지 않게 {@link #create}의 합계에 섞지 않고 따로 집계합니다.
+     */
+    static List<Case> extra(List<Store> stores, int sampleSize) {
+        List<Case> cases = new ArrayList<>();
+        eachBoth(cases, "이름 + 지번 주소", sample(stores, sampleSize, 0), s -> input(s.name(), shortSido(s.lotAddress()), null));
+        for (String brand : BRANDS) {
+            String key = PlaceNames.compact(brand);
+            for (Store s : stores) {
+                String name = PlaceNames.compact(s.name());
+                int at = name.indexOf(key);
+                if (at < 0) {
+                    continue;
+                }
+                both(cases, "브랜드명 + 지번 주소", brand, s, input(brand, shortSido(s.lotAddress()), null));
+                // "씨제이올리브영 강남점" → "올리브영강남점": 블로그에는 운영 법인 이름을 쓰지 않음
+                if (at > 0 && name.endsWith("점") && name.length() > at + key.length() + 1) {
+                    both(cases, "법인명 뺀 브랜드 + 지점명 + 주소", brand, s, input(name.substring(at), promptAddress(s), null));
+                }
+            }
+        }
+
+        // 규칙을 만들 때 본 14개 브랜드 말고도 통하는지: 지점명 열이 따로 있는 상호가 5개 건물 이상
+        stores.stream()
+                .filter(s -> !s.name().equals(s.storeName()) && s.name().endsWith("점") && s.storeName().length() >= 2)
+                .filter(s -> BRANDS.stream().noneMatch(b -> PlaceNames.compact(s.name()).contains(PlaceNames.compact(b))))
+                .collect(Collectors.groupingBy(Store::storeName, java.util.TreeMap::new, Collectors.toList()))
+                .values().stream()
+                .filter(chain -> chain.stream().map(Store::address).distinct().count() >= 5)
+                .forEach(chain -> eachBoth(cases, "다른 체인 상호 + 주소", chain, s -> input(s.storeName(), promptAddress(s), null)));
+
+        // DB에는 상호만 있고 본문에는 지점명까지 적은 경우 ("김밥천국" ← "김밥천국 역삼점")
+        Map<String, Long> addressesPerName = stores.stream().collect(Collectors.groupingBy(
+                s -> PlaceNames.compact(s.name()), Collectors.mapping(Store::address, Collectors.collectingAndThen(
+                        Collectors.toSet(), set -> (long) set.size()))));
+        eachBoth(cases, "DB에 지점명 없는 체인 + 지점명 + 주소", stores.stream()
+                        .filter(s -> !s.name().endsWith("점") && addressesPerName.get(PlaceNames.compact(s.name())) >= 4).toList(),
+                s -> input(s.name() + " " + s.legalDong().replaceFirst("(\\d+가)?동$", "") + "점", promptAddress(s), null));
+        return cases;
+    }
+
     static List<Store> sample(List<Store> from, int size, int salt) {
         List<Store> shuffled = new ArrayList<>(from);
         Collections.shuffle(shuffled, new Random(SEED + 100 + salt));
@@ -113,7 +154,7 @@ final class MatchEvalCases {
         return shortSido(s.address());
     }
 
-    private static String shortSido(String address) {
+    static String shortSido(String address) {
         return address.replaceFirst("^(서울|대전)(특별시|광역시)", "$1");
     }
 

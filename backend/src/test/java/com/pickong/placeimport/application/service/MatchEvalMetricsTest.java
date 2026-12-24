@@ -28,7 +28,7 @@ class MatchEvalMetricsTest {
         assertThat(m.wrongAnswerable()).isEqualTo(1);
         assertThat(m.wrongAbsent()).isEqualTo(1);
         assertThat(m.confirmed() + m.review()).isEqualTo(m.total());
-        assertThat(m.recall20()).isEqualTo(2);
+        assertThat(m.recall()).isEqualTo(3);
         assertThat(m.top1()).isEqualTo(1);
         assertThat(m.top3()).isEqualTo(2);
         assertThat(m.noCandidate()).isEqualTo(1);

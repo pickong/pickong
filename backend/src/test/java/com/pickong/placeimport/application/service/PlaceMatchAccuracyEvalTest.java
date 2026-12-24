@@ -20,9 +20,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -73,7 +75,8 @@ class PlaceMatchAccuracyEvalTest {
 
     private List<Store> stores;
     private Map<String, List<Store>> sameStore;
-    private Map<String, String> roadByAddress;
+    /** 도로명주소 · 지번주소 → 그 주소의 도로명주소들 */
+    private Map<String, Set<String>> roadsByAddress;
 
     @BeforeEach
     void load() throws Exception {
@@ -81,10 +84,11 @@ class PlaceMatchAccuracyEvalTest {
         jdbc.execute("VACUUM ANALYZE places");
         stores = MatchEvalDatabase.stores(jdbc);
         sameStore = stores.stream().collect(Collectors.groupingBy(Store::identity));
-        roadByAddress = new HashMap<>();
+        roadsByAddress = new HashMap<>();
         for (Store s : stores) {
-            roadByAddress.putIfAbsent(MatchEvalCases.promptAddress(s), s.address());
-            roadByAddress.putIfAbsent(s.address(), s.address());
+            for (String address : List.of(s.address(), s.lotAddress())) {
+                roadsByAddress.computeIfAbsent(MatchEvalCases.shortSido(address), k -> new HashSet<>()).add(s.address());
+            }
         }
     }
 
@@ -106,6 +110,16 @@ class PlaceMatchAccuracyEvalTest {
         }
         MatchEvalReport.write("accuracy.md", report.toString());
         MatchEvalReport.write("accuracy-cases.csv", csv(results));
+    }
+
+    @Test
+    @DisplayName("추가 상황 정확도: 지번, 다른 체인, 법인명 · 지점명 표기 차이 (기존 합계와 섞지 않음)")
+    void extra() throws Exception {
+        List<Result> results = evaluate(MatchEvalCases.extra(stores, Integer.parseInt(MatchEvalReport.env("MATCH_EVAL_SAMPLE", "1000"))));
+        StringBuilder report = new StringBuilder("# 장소 매칭 정확도 (추가 상황)\n\n").append(MatchEvalReport.conditions(jdbc));
+        section(report, "전체", results);
+        MatchEvalReport.write("accuracy-extra.md", report.toString());
+        MatchEvalReport.write("accuracy-extra-cases.csv", csv(results));
     }
 
     @Test
@@ -195,11 +209,17 @@ class PlaceMatchAccuracyEvalTest {
                 });
     }
 
-    /** 외부 API 대신 상가 데이터로 답합니다. 호출 횟수를 세는 것이 목적이고, 지금 매칭은 이 값을 쓰지 않습니다. */
+    /**
+     * 외부 API 대신 상가 데이터로 답합니다. 실제 API처럼 주소가 정확히 같은 건물이 하나일 때만 찾고, 지번 하나에 도로명주소가
+     * 여럿이면 고르지 않습니다. 상가가 없는 건물은 알 수 없어 실제보다 "여러 곳"이 적게 나올 수 있습니다.
+     */
     private GeocodeResult geocode(String address) {
-        String road = roadByAddress.get(address);
-        return road == null ? GeocodeResult.of(GeocodeResult.Status.NOT_FOUND)
-                : GeocodeResult.found(new GeoPoint(37.5, 127.0), road);
+        Set<String> roads = roadsByAddress.getOrDefault(MatchEvalCases.shortSido(address), Set.of());
+        return switch (roads.size()) {
+            case 0 -> GeocodeResult.of(GeocodeResult.Status.NOT_FOUND);
+            case 1 -> GeocodeResult.found(new GeoPoint(37.5, 127.0), roads.iterator().next());
+            default -> GeocodeResult.of(GeocodeResult.Status.AMBIGUOUS);
+        };
     }
 
     private static int rank(List<String> ids, List<String> answers) {

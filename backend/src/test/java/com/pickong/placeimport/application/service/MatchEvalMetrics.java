@@ -6,10 +6,11 @@ import java.util.Locale;
 
 /**
  * 매칭 정확도 지표. 분모: 전체(total) = 정답이 DB에 있는 입력(answerable) + 없는 입력(absent).
+ * 후보 재현율은 검색이 돌려준 후보 안에 정답이 있는 비율입니다(후보가 20곳 이하면 Recall@20과 같음).
  * 정답이 DB에 없는 입력은 "확인 필요"가 올바른 결과이고, 무엇이든 자동 확정하면 오확정입니다.
  */
 record MatchEvalMetrics(int total, int answerable, int absent, int correct, int wrongAnswerable, int wrongAbsent,
-                        int review, int noCandidate, int recall20, int top1, int top3, int geocodes) {
+                        int review, int noCandidate, int recall, int top1, int top3, int geocodes) {
 
     /**
      * 입력 하나의 결과.
@@ -32,7 +33,7 @@ record MatchEvalMetrics(int total, int answerable, int absent, int correct, int 
                 count(out, Outcome::confirmed),
                 count(outcomes, o -> !o.confirmed()),
                 count(outcomes, o -> o.candidates() == 0),
-                count(in, o -> o.searchRank() >= 1 && o.searchRank() <= 20),
+                count(in, o -> o.searchRank() >= 1),
                 count(in, o -> o.suggestRank() == 1),
                 count(in, o -> o.suggestRank() >= 1 && o.suggestRank() <= 3),
                 outcomes.stream().mapToInt(Outcome::geocodes).sum());
@@ -47,7 +48,7 @@ record MatchEvalMetrics(int total, int answerable, int absent, int correct, int 
     }
 
     static final String HEADER = """
-            | 상황 | N | 정답 확정 | 오확정 | 확인 필요 | 정답 확정률 | **오확정률** | 확정 중 오답 | 자동 확정률 | Recall@20 | Top-1 | Top-3 | 후보 0건 | 지오코딩 |
+            | 상황 | N | 정답 확정 | 오확정 | 확인 필요 | 정답 확정률 | **오확정률** | 확정 중 오답 | 자동 확정률 | 후보 재현율 | Top-1 | Top-3 | 후보 0건 | 지오코딩 |
             |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
             """;
 
@@ -55,7 +56,7 @@ record MatchEvalMetrics(int total, int answerable, int absent, int correct, int 
         return "| %s | %d | %d | %d | %d | %s | **%s** | %s | %s | %s | %s | %s | %s | %d |%n".formatted(
                 name, total, correct, wrong(), review,
                 percent(correct, answerable), percent(wrong(), total), percent(wrong(), confirmed()),
-                percent(confirmed(), total), percent(recall20, answerable), percent(top1, answerable),
+                percent(confirmed(), total), percent(recall, answerable), percent(top1, answerable),
                 percent(top3, answerable), percent(noCandidate, total), geocodes);
     }
 
