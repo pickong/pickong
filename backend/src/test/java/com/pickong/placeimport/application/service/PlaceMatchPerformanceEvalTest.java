@@ -6,6 +6,7 @@ import com.pickong.place.application.port.in.PlaceSearchUseCase;
 import com.pickong.placeimport.application.dto.GeocodeResult;
 import com.pickong.placeimport.application.service.MatchEvalDatabase.PlaceNames;
 import com.pickong.placeimport.application.service.MatchEvalDatabase.Store;
+import com.pickong.placeimport.domain.policy.BuildingAddress;
 import com.pickong.placeimport.domain.vo.ExtractedCandidate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -85,6 +86,7 @@ class PlaceMatchPerformanceEvalTest {
             setting("max_parallel_workers_per_gather", String.valueOf(workers));
             report.append(workers == 0 ? "## 병렬 끔\n\n" : "## 병렬 켬 (기본값 2, 운영과 같음)\n\n");
             singleSearch(names);
+            buildingSearch(inputs);
             if (workers != 0) {
                 matching(inputs);
             }
@@ -135,6 +137,29 @@ class PlaceMatchPerformanceEvalTest {
         times.forEach((group, t) -> report.append(timeRow(group, t)));
         report.append(timeRow("전체", times.values().stream().flatMap(List::stream).toList())).append('\n');
         queryStats("검색 " + done + "번", done, cpu);
+    }
+
+    /** 같은 건물의 장소 찾기. 이름 검색과 따로 재서 매칭 시간에서 차지하는 몫을 봅니다. */
+    private void buildingSearch(List<ExtractedCandidate> inputs) throws Exception {
+        report.append("### 건물 하나 검색 (`PlaceSearchUseCase.searchByRoadAddress`, 트랜잭션 포함)\n\n").append(TIME_HEADER);
+        List<String> addresses = inputs.stream().map(c -> BuildingAddress.parse(c.address()).orElseThrow().fullText().orElseThrow())
+                .limit(MIN_SAMPLES).toList();
+        addresses.stream().limit(50).forEach(a -> places.searchByRoadAddress(a, ImportCandidateMatcher.BUILDING_LIMIT));
+        jdbc.queryForList("SELECT pg_stat_statements_reset()");
+        long cpu = cpuMicros();
+        long started = System.nanoTime();
+        List<Long> times = new ArrayList<>();
+        for (String address : addresses) {
+            if (System.nanoTime() - started > BUDGET_NANOS) {
+                break;
+            }
+            long from = System.nanoTime();
+            places.searchByRoadAddress(address, ImportCandidateMatcher.BUILDING_LIMIT);
+            times.add(System.nanoTime() - from);
+        }
+        cpu = cpuMicros() - cpu;
+        report.append(timeRow("임의 장소의 건물", times)).append('\n');
+        queryStats("검색 " + times.size() + "번", times.size(), cpu);
     }
 
     /** 링크 하나에서 장소 1 · 10 · 30곳이 나온 경우. 후보마다 다른 장소입니다. */
