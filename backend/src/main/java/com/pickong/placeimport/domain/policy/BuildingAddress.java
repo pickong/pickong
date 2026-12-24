@@ -1,6 +1,7 @@
 package com.pickong.placeimport.domain.policy;
 
 import com.pickong.placeimport.domain.policy.AddressNormalizer.RoadAddress;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -16,7 +17,7 @@ import java.util.regex.Pattern;
  * @param sido    시도의 짧은 이름 (예: 서울). 주소에 없으면 null
  * @param sigungu 시 · 군 · 구 (예: 성남시, 분당구). 주소에 없으면 빈 값
  */
-record BuildingAddress(String sido, Set<String> sigungu, String road, boolean underground, int mainNo, int subNo) {
+public record BuildingAddress(String sido, Set<String> sigungu, String road, boolean underground, int mainNo, int subNo) {
 
     /** 띄어 쓴 길 이름: "테헤란로 4길 12" → "테헤란로4길 12" */
     private static final Pattern SPACED_ROAD = Pattern.compile("(?<=[가-힣0-9]로)\\s+(?=\\d+[가-힣]?길(?:\\s|\\d|$))");
@@ -25,8 +26,15 @@ record BuildingAddress(String sido, Set<String> sigungu, String road, boolean un
     private static final Pattern SEPARATOR = Pattern.compile("[^가-힣A-Za-z0-9]+");
     private static final Pattern SIGUNGU = Pattern.compile("^[가-힣]+[시군구]$");
     private static final Map<String, String> SIDO = sidoNames();
+    private static final Map<String, String> FULL_SIDO = Map.ofEntries(
+            Map.entry("서울", "서울특별시"), Map.entry("부산", "부산광역시"), Map.entry("대구", "대구광역시"),
+            Map.entry("인천", "인천광역시"), Map.entry("광주", "광주광역시"), Map.entry("대전", "대전광역시"),
+            Map.entry("울산", "울산광역시"), Map.entry("세종", "세종특별자치시"), Map.entry("경기", "경기도"),
+            Map.entry("강원", "강원특별자치도"), Map.entry("충북", "충청북도"), Map.entry("충남", "충청남도"),
+            Map.entry("전북", "전북특별자치도"), Map.entry("전남", "전라남도"), Map.entry("경북", "경상북도"),
+            Map.entry("경남", "경상남도"), Map.entry("제주", "제주특별자치도"));
 
-    static Optional<BuildingAddress> parse(String address) {
+    public static Optional<BuildingAddress> parse(String address) {
         if (address == null) {
             return Optional.empty();
         }
@@ -63,6 +71,23 @@ record BuildingAddress(String sido, Set<String> sigungu, String road, boolean un
                 && (!compareSido || sido.equals(other.sido))
                 // "성남시 분당구"를 "분당구"로만 적기도 해서 한쪽이 다른 쪽을 포함하면 같은 곳
                 && (!compareSigungu || sigungu.containsAll(other.sigungu) || other.sigungu.containsAll(sigungu));
+    }
+
+    /** 상가 정보와 같은 형식의 도로명주소 (예: 서울특별시 강남구 논현로 508-1). 시도나 시군구가 없으면 빈 값 */
+    public Optional<String> fullText() {
+        String fullSido = sido == null ? null : FULL_SIDO.get(sido);
+        if (fullSido == null || (sigungu.isEmpty() && !"세종".equals(sido))) {
+            return Optional.empty();
+        }
+        List<String> parts = new ArrayList<>();
+        parts.add(fullSido);
+        parts.addAll(sigungu);
+        parts.add(road);
+        if (underground) {
+            parts.add("지하");
+        }
+        parts.add(subNo == 0 ? String.valueOf(mainNo) : mainNo + "-" + subNo);
+        return Optional.of(String.join(" ", parts));
     }
 
     private static Map<String, String> sidoNames() {

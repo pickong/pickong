@@ -6,6 +6,7 @@ import com.pickong.placeimport.domain.vo.ExtractedCandidate;
 import com.pickong.placeimport.domain.vo.MatchResult;
 import com.pickong.placeimport.domain.vo.PlaceOption;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,7 +56,6 @@ class CandidateMatchPolicyTest {
 
         assertThat(result.needsReview()).isTrue();
         assertThat(result.alternativeIds()).containsExactly("onyu120");
-        assertThat(result.confidence()).isGreaterThanOrEqualTo(CandidateMatchPolicy.CONFIRM_THRESHOLD);
     }
 
     @ParameterizedTest
@@ -129,7 +129,7 @@ class CandidateMatchPolicyTest {
         assertThat(result.matchedId()).isNull();
         assertThat(result.alternativeIds()).isEmpty();
         assertThat(result.confidence()).isZero();
-        assertThat(CandidateMatchPolicy.match(candidate("노을 전망대", null, null), List.of()).needsReview()).isTrue();
+        assertThat(CandidateMatchPolicy.match(candidate("노을 전망대", null, null), List.of(), List.of()).needsReview()).isTrue();
     }
 
     @Test
@@ -142,7 +142,10 @@ class CandidateMatchPolicyTest {
     }
 
     private static MatchResult match(ExtractedCandidate candidate, PlaceOption... options) {
-        return CandidateMatchPolicy.match(candidate, List.of(options));
+        // 실제 검색처럼 같은 건물의 장소와 이름이 비슷한 장소를 나눠 넘깁니다.
+        List<PlaceOption> building = Stream.of(options)
+                .filter(p -> CandidateMatchPolicy.sameBuilding(candidate, p)).toList();
+        return CandidateMatchPolicy.match(candidate, building, List.of(options));
     }
 
     private static ExtractedCandidate candidate(String name, String address, String region) {

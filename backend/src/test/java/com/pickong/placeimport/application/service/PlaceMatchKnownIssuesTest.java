@@ -3,6 +3,7 @@ package com.pickong.placeimport.application.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.pickong.TestcontainersConfiguration;
+import com.pickong.place.application.dto.PlaceSearchItem;
 import com.pickong.place.application.port.in.PlaceSearchUseCase;
 import com.pickong.placeimport.application.dto.GeocodeResult;
 import com.pickong.placeimport.application.dto.ImportCandidate;
@@ -50,17 +51,18 @@ class PlaceMatchKnownIssuesTest {
     }
 
     @Test
-    @DisplayName("[미해결] 지점이 20곳을 넘으면 주소가 정확해도 정답이 후보에 없음. 올바른 결과: 정답 확정")
-    void answerIsCutByTheSearchLimit() {
+    @DisplayName("이름이 같은 지점이 20곳을 넘어 이름 검색에서 빠져도, 같은 건물에서 찾아 확정")
+    void findsTheBranchInTheBuilding() {
         for (int i = 1; i <= ImportCandidateMatcher.SEARCH_LIMIT; i++) {
-            insert(brand + i, "부산광역시 해운대구 해운대로 " + i);
+            insert(brand + i + "호점", "부산광역시 해운대구 해운대로 " + i);
         }
         insert(brand + " 이름이 긴 지점", "서울특별시 성동구 연무장길 12");
 
         ImportCandidate result = match(brand, "서울 성동구 연무장길 12", null);
 
-        assertThat(result.needsReview()).isTrue();
-        assertThat(result.alternatives()).extracting(ImportPlace::name).doesNotContain(brand + " 이름이 긴 지점");
+        assertThat(places.searchByName(brand, ImportCandidateMatcher.SEARCH_LIMIT))
+                .extracting(PlaceSearchItem::name).doesNotContain(brand + " 이름이 긴 지점");
+        assertThat(result.matchedPlace().name()).isEqualTo(brand + " 이름이 긴 지점");
     }
 
     @ParameterizedTest(name = "{0} ↔ {1}")
@@ -90,14 +92,13 @@ class PlaceMatchKnownIssuesTest {
     }
 
     @Test
-    @DisplayName("[미해결] 이름에 부호가 끼면 주소가 정확해도 후보를 못 찾음. 올바른 결과: 정답 확정")
-    void punctuationHidesTheAnswer() {
+    @DisplayName("이름에 부호가 끼어도 같은 건물에서 이름이 같은 곳을 찾아 확정")
+    void punctuationInTheName() {
         insert(brand, "서울특별시 성동구 연무장길 12");
 
         ImportCandidate result = match(brand.substring(0, 3) + "·" + brand.substring(3), "서울 성동구 연무장길 12", null);
 
-        assertThat(result.needsReview()).isTrue();
-        assertThat(result.alternatives()).isEmpty();
+        assertThat(result.matchedPlace().name()).isEqualTo(brand);
     }
 
     @Test
@@ -106,6 +107,19 @@ class PlaceMatchKnownIssuesTest {
         insert(brand, "서울특별시 성동구 연무장길 12");
 
         assertThat(match(brand, null, null).needsReview()).isTrue();
+    }
+
+    @Test
+    @DisplayName("같은 건물이어도 이름만 포함되는 다른 가게 · 비공개 · 지운 장소는 확정하지 않음")
+    void otherPlacesInTheBuilding() {
+        insert(brand + "하우스", "서울특별시 성동구 연무장길 12");
+        insert(brand, "서울특별시 성동구 연무장길 12");
+        jdbc.update("UPDATE places SET deleted_at = now() WHERE name = ?", brand);
+
+        ImportCandidate result = match(brand, "서울 성동구 연무장길 12", null);
+
+        assertThat(result.needsReview()).isTrue();
+        assertThat(result.alternatives()).extracting(ImportPlace::name).containsExactly(brand + "하우스");
     }
 
     private ImportCandidate match(String name, String address, String region) {

@@ -3,7 +3,7 @@ package com.pickong.place.application.port.out;
 import com.pickong.place.application.dto.PlaceSearchItem;
 import java.util.List;
 
-/** 이름으로 공개 장소 찾기. */
+/** 이름 · 도로명주소로 공개 장소 찾기. */
 public interface PlaceSearchQueryPort {
 
     /**
@@ -12,4 +12,7 @@ public interface PlaceSearchQueryPort {
      * @param key 공백을 빼고 소문자로 바꾼 이름
      */
     List<PlaceSearchItem> findByNameKey(String key, int limit);
+
+    /** 주소가 같은 공개 장소. 먼저 등록된 순 */
+    List<PlaceSearchItem> findByAddress(String address, int limit);
 }

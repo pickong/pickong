@@ -59,6 +59,21 @@ class BuildingAddressTest {
         assertThat(BuildingAddress.parse(address)).isEmpty();
     }
 
+    @ParameterizedTest(name = "{0} → {1}")
+    @CsvSource(delimiter = '|', nullValues = "없음", value = {
+            "서울 성동구 연무장길12 2층          | 서울특별시 성동구 연무장길 12",
+            "대전시 중구 중앙로 12번길 5-1       | 대전광역시 중구 중앙로12번길 5-1",
+            "경기 성남시 분당구 판교역로 1       | 경기도 성남시 분당구 판교역로 1",
+            "서울 강남구 강남대로 지하 396       | 서울특별시 강남구 강남대로 지하 396",
+            "세종 한누리대로 1                   | 세종특별자치시 한누리대로 1",
+            "강남구 논현로 508                   | 없음",
+            "서울 논현로 508                     | 없음",
+    })
+    @DisplayName("상가 정보와 같은 형식의 주소. 시도나 시군구가 없으면 빈 값")
+    void fullText(String address, String expected) {
+        assertThat(BuildingAddress.parse(address).orElseThrow().fullText().orElse(null)).isEqualTo(expected);
+    }
+
     private static boolean sameBuilding(String a, String b) {
         return BuildingAddress.parse(a).orElseThrow().isSameBuilding(BuildingAddress.parse(b).orElseThrow());
     }

@@ -659,7 +659,7 @@ NONE → PENDING → REJECTED → 새 공개 UUID의 PENDING → APPROVED 또는
 - `ImportCandidateDto`: `{ tempId, extractedName, extractedAddress, evidence, matchedPlace: PlaceDto | null, alternatives: PlaceDto[], confidence, needsReview, duplicateOf, alreadySaved, geocodedLocation: { lat, lng, roadAddress } | null }`
   - `extractedAddress`: 본문의 주소를 "시도 시군구 도로명 건물번호"로 정리한 값. 본문에 주소가 없으면 동네 이름, 그것도 없으면 null. 본문에 없는 주소는 만들지 않습니다.
   - `matchedPlace`: 자동으로 확인된 장소. **확인이 필요하면(`needsReview: true`) null**이고, `alternatives`에 비슷한 장소가 일치도 순으로 옵니다(맨 앞이 가장 비슷함, 없으면 빈 목록 → 위치 바로잡기).
-  - **도로명주소(도로명 · 건물번호 · 지역)가 같은 장소만 자동으로 확인합니다.** 주소가 다르거나, 주소가 없거나, 지번 · 동네 이름뿐이라 비교할 수 없으면 이름이 같아도 확인 필요입니다. 화면은 확인된 장소의 도로명주소를 보여 줍니다. 자세한 기준과 일치도(`confidence`) 계산은 backend_blueprint 5.3.4입니다.
+  - **도로명주소(도로명 · 건물번호 · 지역)가 같은 장소만 자동으로 확인합니다.** 지번주소는 도로명주소로 바꿔 비교합니다. 주소가 다르거나, 주소가 없거나, 동네 이름뿐이라 비교할 수 없으면 이름이 같아도 확인 필요입니다. 같은 건물이어도 이름이 일부만 겹치면, 같은 브랜드의 지점으로 볼 수 있을 때만 확인합니다. 화면은 확인된 장소의 도로명주소를 보여 줍니다. 자세한 기준과 일치도(`confidence`) 계산은 backend_blueprint 5.3.4입니다.
   - `duplicateOf`: 같은 글에서 먼저 나온 같은 장소 후보의 `tempId`(목록에서 뺌). `alreadySaved`: 확인된 장소가 이미 내 지도에 있음.
   - `PlaceDto`는 저장 장소 응답의 `place`와 같은 모양입니다.
   - `geocodedLocation`: 우리 DB에서 확인되지 않았고 주소가 있는 후보만, 그 주소를 행정안전부 도로명주소 API로 바꾼 위치(WGS84)입니다. **건물 기준**이라 실제 매장 위치와 조금 다를 수 있어, 화면은 이 위치를 지도에 보여 주고 사용자가 확인하면 내 장소 등록(`POST /places`)으로 저장합니다. 자동으로 장소를 만들거나 저장하지 않습니다. 주소에 맞는 건물이 여러 곳이거나, 찾지 못했거나, 호출에 실패하면 null이고 사용자가 지도에서 직접 지정합니다.
