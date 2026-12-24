@@ -17,17 +17,19 @@ permissions:
 
 jobs:
   notify:
+    # fork PR(외부인)은 알리지 않는다. 아침 목록 · 수동 실행에는 pull_request가 없으므로 그대로 실행한다.
+    if: ${{ !github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     steps:
       # PR이 병합되면, 그 병합 때문에 다른 열린 PR에 충돌이 생겼는지 git으로 직접 확인한다.
       # (PR 코드는 실행하지 않고 merge-tree로 비교만 한다)
       - if: github.event_name == 'pull_request_target' && github.event.action == 'closed' && github.event.pull_request.merged
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.base.ref }}
           fetch-depth: 0
 
-      - uses: actions/github-script@v8
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
@@ -36,6 +38,9 @@ jobs:
             const COLOR = { blue: 0x3498db, green: 0x2ecc71, red: 0xe74c3c, yellow: 0xf1c40f, purple: 0x9b59b6, gray: 0x95a5a6 };
             const p = context.payload;
             const cut = (s, n) => (s.length > n ? s.slice(0, n - 3) + '...' : s);
+            // 목록의 [제목](링크)에서 제목이 링크를 바꾸지 못하도록 괄호를 전각 문자로 바꾼다.
+            const FULL_WIDTH = { '[': '［', ']': '］', '(': '（', ')': '）' };
+            const linkText = (s) => s.replace(/[[\]()]/g, (c) => FULL_WIDTH[c]);
             const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
             const names = (list) => list.join(', ');
             const pick = (list) => list[Math.floor(Math.random() * list.length)];
@@ -192,7 +197,7 @@ jobs:
                 return card('다시 막힘', pr, '승인 났었는디 다시 막혔어유. 확인하고 고쳐주셔유~', COLOR.red,
                   [`막은 사람: ${reviewer}`, `승인했던 사람: ${names(approvers)}`]);
               }
-              return card('수정 요청', pr, '수정해 달라는디유?.', COLOR.red, [`막은 사람: ${reviewer}`]);
+              return card('수정 요청', pr, '수정해 달라는디유?', COLOR.red, [`막은 사람: ${reviewer}`]);
             }
 
             // 3. 승인 대기 목록 (매일 아침 / 수동 실행)
@@ -229,7 +234,7 @@ jobs:
                 if (pr.mergeable === 'CONFLICTING') tags.push('충돌');
                 if (pr.blockers.length) tags.push(`막힘: ${names(pr.blockers)}`);
                 const tag = tags.length ? ` **[${tags.join(' / ')}]**` : '';
-                return `[${pr.number}번 / ${cut(pr.title, 80)}](${pr.url}) - ${pr.author?.login ?? '알 수 없음'} (${days}일째)${tag}`;
+                return `[${pr.number}번 / ${linkText(cut(pr.title, 80))}](${pr.url}) - ${pr.author?.login ?? '알 수 없음'} (${days}일째)${tag}`;
               });
               if (pending.length > 15) lines.push(`외 ${pending.length - 15}개`);
               const description = `${pick(PENDING_LINES)}\n\n${lines.join('\n')}`;
@@ -240,4 +245,9 @@ jobs:
             const result = await (handlers[context.eventName] ?? pendingEmbed)();
             const embeds = [result].flat().filter(Boolean);
             if (!embeds.length) core.info('보낼 알림이 없습니다.');
-            for (let i = 0; i < embeds.length; i += 10) await send(embeds.slice(i, i + 10));
+            // 디스코드 장애나 토큰 오류로 PR 체크가 실패하지 않도록 경고만 남긴다.
+            try {
+              for (let i = 0; i < embeds.length; i += 10) await send(embeds.slice(i, i + 10));
+            } catch (e) {
+              core.warning(e.message);
+            }
