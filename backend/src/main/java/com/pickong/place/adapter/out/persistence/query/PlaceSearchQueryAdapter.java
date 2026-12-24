@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
  *   <li>검색어가 장소 이름을 포함: 검색어의 부분 문자열 중 하나와 이름이 같은지로 바꿔 봅니다({@code ix_places_name_compact_trgm}).</li>
  * </ul>
  * 인덱스가 도움이 안 되는 검색어({@link #canUseIndex})는 같은 조건으로 표 전체를 읽습니다. 찾는 장소와 순서는 어느 쪽이든 같습니다.
- * <p>주소 검색은 아직 인덱스 없이 훑습니다.
+ * <p>주소는 같은지만 보므로 Hash 인덱스({@code ix_places_address_hash})를 씁니다.
  */
 @Component
 public class PlaceSearchQueryAdapter implements PlaceSearchQueryPort {
@@ -75,7 +75,7 @@ public class PlaceSearchQueryAdapter implements PlaceSearchQueryPort {
                AND (strpos(%1$s, ?) > 0 OR (char_length(%1$s) >= ? AND strpos(?, %1$s) > 0))
             """.formatted(NAME_KEY) + NEAREST_NAME;
 
-    private static final String BY_ADDRESS = SELECT + """
+    static final String BY_ADDRESS = SELECT + """
                AND p.address = ?
              ORDER BY p.id
              LIMIT ?

@@ -110,15 +110,17 @@ class PlaceSearchQueryAdapterIntegrationTest {
     }
 
     @Test
-    @DisplayName("이름 검색이 인덱스를 쓸 수 있음: 비교식이 인덱스 식과 달라지면 실패")
+    @DisplayName("두 SQL 모두 인덱스를 쓸 수 있음: 비교식이 인덱스 식과 달라지면 실패")
     void usesIndexes() {
         // 장소가 적으면 표 전체를 읽는 편이 싸서, 다른 방법이 있는지 보려고 끕니다.
         jdbc.execute("SET LOCAL enable_seqscan = off");
         String key = "스타벅스강남점";
         String byName = String.join("\n", jdbc.queryForList("EXPLAIN " + PlaceSearchQueryAdapter.BY_NAME, String.class,
                 key, key, PlaceSearchQueryAdapter.substrings(key), key, key, 20));
+        String byAddress = String.join("\n", jdbc.queryForList("EXPLAIN " + PlaceSearchQueryAdapter.BY_ADDRESS, String.class, ADDRESS, 300));
 
         assertThat(byName).contains("ix_places_name_jamo_trgm", "ix_places_name_compact_trgm").doesNotContain("Seq Scan");
+        assertThat(byAddress).contains("ix_places_address_hash").doesNotContain("Seq Scan");
     }
 
     @Test
