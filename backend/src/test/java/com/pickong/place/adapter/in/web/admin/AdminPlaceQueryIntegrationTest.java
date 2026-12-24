@@ -197,7 +197,7 @@ class AdminPlaceQueryIntegrationTest {
             for (UUID id : List.of(hidden, deleted, UUID.randomUUID())) {
                 asAdmin(PATH + "/" + id, admin).andExpect(status().isNotFound())
                         .andExpect(content().json("""
-                                {"status":404,"code":"PLACE_NOT_FOUND","message":"장소를 찾을 수 없어요."}
+                                {"status":404,"code":"PLACE_NOT_FOUND","message":"장소를 찾을 수 없습니다."}
                                 """, JsonCompareMode.STRICT));
             }
         }
