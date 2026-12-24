@@ -20,6 +20,10 @@ jobs:
     # fork PR(외부인)은 알리지 않는다. 아침 목록 · 수동 실행에는 pull_request가 없으므로 그대로 실행한다.
     if: ${{ !github.event.pull_request || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
+    # 디스코드 시크릿은 kongnapal 환경에 있다. deployment: false는 알림마다 배포 기록이 남지 않게 한다.
+    environment:
+      name: kongnapal
+      deployment: false
     steps:
       # PR이 병합되면, 그 병합 때문에 다른 열린 PR에 충돌이 생겼는지 git으로 직접 확인한다.
       # (PR 코드는 실행하지 않고 merge-tree로 비교만 한다)
