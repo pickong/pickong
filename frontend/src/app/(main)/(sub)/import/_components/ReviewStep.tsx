@@ -71,9 +71,12 @@ export function ReviewStep({
                       {c.alreadySaved && confirmed && <Badge tone="neutral">이미 저장됨</Badge>}
                     </div>
                     {confirmed ? (
-                      <p className="mt-0.5 text-[12px] text-ink-sub">
-                        {placeArea(c.matchedPlace!)} · {c.alreadySaved ? "새로 만들지 않고 컬렉션에 연결" : "지도 위치 확인됨"}
-                      </p>
+                      <>
+                        <p className="mt-0.5 text-[12px] text-ink-sub">{placeAddress(c.matchedPlace!)}</p>
+                        <p className="mt-0.5 text-[12px] text-ink-faint">
+                          {c.alreadySaved ? "새로 만들지 않고 컬렉션에 연결" : "지도 위치 확인됨"}
+                        </p>
+                      </>
                     ) : (
                       <>
                         {c.extractedAddress && <p className="mt-0.5 text-[12px] text-ink-sub">{c.extractedAddress}</p>}
@@ -118,5 +121,5 @@ export function ReviewStep({
   );
 }
 
-/** 동네 이름, 없으면 주소 */
-const placeArea = (place: Place) => place.region || place.address;
+/** 이름이 같은 다른 지점인지 알아볼 수 있게 도로명주소를 보여 줍니다. 주소가 없는 장소만 동네 이름 */
+const placeAddress = (place: Place) => place.address || place.region;
