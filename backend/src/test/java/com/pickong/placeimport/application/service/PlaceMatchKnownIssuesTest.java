@@ -21,8 +21,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 링크 가져오기 매칭의 <b>알려진 문제를 재현</b>합니다. 지금의 잘못된 결과를 그대로 기대값으로 적었으므로, 통과하는 것은
- * "문제가 아직 있다"는 뜻입니다. 매칭을 고치는 PR에서 기대값을 올바른 결과(각 테스트의 "올바른 결과")로 바꿉니다.
+ * 링크 가져오기 매칭 문제를 실제 DB에서 확인합니다. 고친 문제는 올바른 결과를 기대합니다. 이름이 <b>[미해결]</b>로 시작하는
+ * 테스트는 지금의 잘못된 결과를 기대값으로 적은 것이라 통과하면 "문제가 아직 있다"는 뜻이고, 고칠 때 "올바른 결과"로 바꿉니다.
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -39,18 +39,18 @@ class PlaceMatchKnownIssuesTest {
     private final String brand = "재현" + UUID.randomUUID().toString().substring(0, 6);
 
     @Test
-    @DisplayName("같은 구 · 같은 길의 다른 지점(번호 508 ↔ 88)을 자동 확정함. 올바른 결과: 확인 필요")
-    void confirmsAnotherBranchOnTheSameRoad() {
+    @DisplayName("같은 구 · 같은 길의 다른 지점(번호 508 ↔ 88)은 확인 필요")
+    void anotherBranchOnTheSameRoadNeedsReview() {
         insert(brand + " 포이", "서울특별시 강남구 논현로 88");
 
         ImportCandidate result = match(brand, "서울 강남구 논현로 508", null);
 
-        assertThat(result.needsReview()).isFalse();
-        assertThat(result.matchedPlace().address()).isEqualTo("서울특별시 강남구 논현로 88");
+        assertThat(result.needsReview()).isTrue();
+        assertThat(result.alternatives()).extracting(ImportPlace::address).containsExactly("서울특별시 강남구 논현로 88");
     }
 
     @Test
-    @DisplayName("지점이 20곳을 넘으면 주소가 정확해도 정답이 후보에 없음. 올바른 결과: 정답 확정")
+    @DisplayName("[미해결] 지점이 20곳을 넘으면 주소가 정확해도 정답이 후보에 없음. 올바른 결과: 정답 확정")
     void answerIsCutByTheSearchLimit() {
         for (int i = 1; i <= ImportCandidateMatcher.SEARCH_LIMIT; i++) {
             insert(brand + i, "부산광역시 해운대구 해운대로 " + i);
@@ -70,18 +70,18 @@ class PlaceMatchKnownIssuesTest {
             "대전 중구 중앙로 12,         대전광역시 서구 둔산중앙로 12",
             "부산 중구 중앙대로 10,       대구광역시 중구 중앙대로 10",
     })
-    @DisplayName("다른 주소를 완전히 같은 주소(일치도 1)로 봄. 올바른 결과: 확인 필요")
-    void treatsDifferentAddressesAsEqual(String extracted, String stored) {
+    @DisplayName("글자가 일부 겹치는 다른 주소는 같은 주소로 보지 않음")
+    void overlappingAddressTextNeedsReview(String extracted, String stored) {
         insert(brand, stored);
 
         ImportCandidate result = match(brand, extracted, null);
 
-        assertThat(result.needsReview()).isFalse();
-        assertThat(result.confidence()).isEqualTo(1.0);
+        assertThat(result.needsReview()).isTrue();
+        assertThat(result.confidence()).isLessThan(1.0);
     }
 
     @Test
-    @DisplayName("이름이 같은 한 곳인데 동네 이름을 알면 모를 때보다 일치도가 낮음(0.8 → 0.64). 올바른 결과: 동네를 알아도 낮아지지 않음")
+    @DisplayName("[미해결] 이름이 같은 한 곳인데 동네 이름을 알면 모를 때보다 일치도가 낮음(0.8 → 0.64). 올바른 결과: 동네를 알아도 낮아지지 않음")
     void knowingTheNeighborhoodLowersTheScore() {
         insert(brand, "서울특별시 성동구 연무장길 12");
 
@@ -90,7 +90,7 @@ class PlaceMatchKnownIssuesTest {
     }
 
     @Test
-    @DisplayName("이름에 부호가 끼면 주소가 정확해도 후보를 못 찾음. 올바른 결과: 정답 확정")
+    @DisplayName("[미해결] 이름에 부호가 끼면 주소가 정확해도 후보를 못 찾음. 올바른 결과: 정답 확정")
     void punctuationHidesTheAnswer() {
         insert(brand, "서울특별시 성동구 연무장길 12");
 
@@ -101,11 +101,11 @@ class PlaceMatchKnownIssuesTest {
     }
 
     @Test
-    @DisplayName("이름만 있고 한 곳뿐이면 위치 근거 없이 자동 확정함. 올바른 결과(2026-12-24 결정): 확인 필요")
-    void confirmsByNameOnly() {
+    @DisplayName("이름만 있으면 한 곳뿐이어도 확인 필요")
+    void nameOnlyNeedsReview() {
         insert(brand, "서울특별시 성동구 연무장길 12");
 
-        assertThat(match(brand, null, null).needsReview()).isFalse();
+        assertThat(match(brand, null, null).needsReview()).isTrue();
     }
 
     private ImportCandidate match(String name, String address, String region) {

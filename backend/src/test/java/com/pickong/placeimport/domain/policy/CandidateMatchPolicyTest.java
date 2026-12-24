@@ -8,6 +8,8 @@ import com.pickong.placeimport.domain.vo.PlaceOption;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class CandidateMatchPolicyTest {
 
@@ -37,12 +39,41 @@ class CandidateMatchPolicyTest {
     }
 
     @Test
-    @DisplayName("이름만 같고 위치 정보가 없으면, 한 곳뿐이면 확인됨")
+    @DisplayName("이름이 같은 곳이 하나뿐이어도 위치 정보가 없으면 확인 필요 + 비슷한 장소")
     void nameOnlySingle() {
         MatchResult result = match(candidate("카페 온유", null, null), ONYU);
 
-        assertThat(result.matchedId()).isEqualTo("onyu");
+        assertThat(result.needsReview()).isTrue();
+        assertThat(result.alternativeIds()).containsExactly("onyu");
         assertThat(result.confidence()).isEqualTo(0.8);
+    }
+
+    @Test
+    @DisplayName("이름이 같아도 같은 길의 다른 건물이면 확인 필요")
+    void anotherBuildingOnTheSameRoad() {
+        MatchResult result = match(candidate("카페온유", "서울 성동구 연무장길 12", null), ONYU_120);
+
+        assertThat(result.needsReview()).isTrue();
+        assertThat(result.alternativeIds()).containsExactly("onyu120");
+        assertThat(result.confidence()).isGreaterThanOrEqualTo(CandidateMatchPolicy.CONFIRM_THRESHOLD);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"서울 성동구", "서울 성동구 연무장길", "서울 성동구 성수동2가 300-1", "연무장길 12"})
+    @DisplayName("건물을 비교할 수 없는 주소(시군구 · 도로명까지, 지번, 지역 없는 도로명)면 확인 필요")
+    void incomparableAddress(String address) {
+        MatchResult result = match(candidate("카페 온유", address, null), ONYU);
+
+        assertThat(result.needsReview()).isTrue();
+        assertThat(result.alternativeIds()).containsExactly("onyu");
+    }
+
+    @Test
+    @DisplayName("우리 장소에 주소가 없으면 확인 필요")
+    void placeWithoutAddress() {
+        PlaceOption place = new PlaceOption("p", "카페 온유", null, "성수동");
+
+        assertThat(match(candidate("카페 온유", "서울 성동구 연무장길 12", null), place).needsReview()).isTrue();
     }
 
     @Test
@@ -56,12 +87,12 @@ class CandidateMatchPolicyTest {
     }
 
     @Test
-    @DisplayName("체인점이라도 동네 이름이 맞는 곳이 하나면 그곳으로 확인됨")
+    @DisplayName("동네 이름만 맞으면 확인 필요. 그 동네의 장소를 맨 앞에 보여 줌")
     void chainWithRegion() {
         MatchResult result = match(candidate("스타벅스", null, "성수동"), STARBUCKS_GANGNAM, STARBUCKS_SEONGSU);
 
-        assertThat(result.matchedId()).isEqualTo("sb1");
-        assertThat(result.alternativeIds()).containsExactly("sb2");
+        assertThat(result.needsReview()).isTrue();
+        assertThat(result.alternativeIds()).containsExactly("sb1", "sb2");
     }
 
     @Test

@@ -74,7 +74,7 @@ class ImportCandidateMatcher {
         }
 
         List<String> duplicates = CandidateDeduplicationPolicy.duplicateOf(matched.stream()
-                .map(m -> new CandidateDeduplicationPolicy.Item(m.tempId(), m.result().matchedId(), m.candidate().name()))
+                .map(m -> new CandidateDeduplicationPolicy.Item(m.tempId(), m.result().matchedId(), m.candidate()))
                 .toList());
 
         List<ImportCandidate> result = new ArrayList<>(matched.size());
