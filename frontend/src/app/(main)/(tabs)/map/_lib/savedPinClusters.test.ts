@@ -100,6 +100,15 @@ describe("layoutSavedPins", () => {
     expect(layoutSavedPins(list, { ...tall, south: 37.543, north: 37.547 }, 15).clusters[0].id).toBe(id);
   });
 
+  it("화면 가장자리에 걸친 칸은 화면 밖 장소까지 세어, 지도를 옮겨도 개수와 위치가 같다", () => {
+    // 줌 15의 한 칸은 2^-9도(0.00195). 두 장소는 같은 칸이고 처음에는 하나만 화면 안에 있음
+    const list = [saved("in", 37.5451, 127.0395), saved("out", 37.5452, 127.0405)];
+    const edge = { west: 127.03, south: 37.538, east: 127.04, north: 37.55 };
+    const [cluster] = layoutSavedPins(list, edge, 15).clusters;
+    expect(cluster.count).toBe(2);
+    expect(layoutSavedPins(list, { ...edge, west: 127.034, east: 127.0445 }, 15).clusters).toEqual([cluster]);
+  });
+
   it("시드 회원처럼 저장 장소가 많아도 화면 안 장소만 낱개 · 묶음으로 나눈다 (#436)", () => {
     const list = Array.from({ length: 1500 }, (_, i) => saved(`s${i}`, 37.3 + (i % 50) * 0.01, 126.8 + Math.floor(i / 50) * 0.02));
     const result = layoutSavedPins(list, view, 14);

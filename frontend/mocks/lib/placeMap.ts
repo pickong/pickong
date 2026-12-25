@@ -90,12 +90,21 @@ function toCluster(group: MapPoint[]): MapCluster {
   return { lat: lat / group.length, lng: lng / group.length, count: group.length, bounds };
 }
 
-/** 범위 안 장소(이미 범위 · 카테고리로 거른 목록)를 혼자 있는 장소와 묶음으로 나눕니다. */
-export function clusterPlaces<T extends MapPoint>(points: T[], bounds: Bounds, zoom: number | null = null): { places: T[]; clusters: MapCluster[] } {
-  let groups = groupBy(points, (p) => `${p.lng},${p.lat}`);
+/** 줌으로 정한 칸을 쓰면 범위에 걸친 칸을 범위 밖까지 전부 세고, 아니면 범위 안만 셉니다 (백엔드 MapCells와 같음). */
+function gridPoints<T extends MapPoint>(all: T[], bounds: Bounds, zoom: number | null, cell: number): T[] {
+  if (zoom === null || cell !== 2 ** (6 - zoom)) return all.filter((p) => inBounds(p, bounds));
+  const x = (lng: number) => Math.floor(lng / cell);
+  const y = (lat: number) => Math.floor(mercatorLatitude(lat) / cell);
+  return all.filter((p) =>
+    x(p.lng) >= x(bounds.west) && x(p.lng) <= x(bounds.east) && y(p.lat) >= y(bounds.south) && y(p.lat) <= y(bounds.north));
+}
+
+/** 장소(범위를 뺀 나머지 조건으로 거른 목록) 중 범위 안을 혼자 있는 장소와 묶음으로 나눕니다. */
+export function clusterPlaces<T extends MapPoint>(all: T[], bounds: Bounds, zoom: number | null = null): { places: T[]; clusters: MapCluster[] } {
+  let groups = groupBy(all.filter((p) => inBounds(p, bounds)), (p) => `${p.lng},${p.lat}`);
   if (groups.length > MAX_SPOTS) {
     const cell = gridCellSize(bounds, zoom);
-    groups = groupBy(points, (p) => `${Math.floor(p.lng / cell)},${Math.floor(mercatorLatitude(p.lat) / cell)}`);
+    groups = groupBy(gridPoints(all, bounds, zoom, cell), (p) => `${Math.floor(p.lng / cell)},${Math.floor(mercatorLatitude(p.lat) / cell)}`);
   }
   const places: T[] = [];
   const clusters: MapCluster[] = [];

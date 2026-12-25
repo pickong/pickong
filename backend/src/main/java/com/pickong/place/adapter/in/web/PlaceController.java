@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
  * system=true면 출처가 SYSTEM인 장소만, false면 SYSTEM이 아닌 장소만 읽습니다. 없으면 전체입니다.
  * excludeSaved=true면 로그인한 회원이 저장한 장소를 뺍니다. 저장 핀을 따로 그리는 지도에서 묶음 개수에 또 세지 않게 합니다.
  * zoom은 화면의 지도 줌(512px 타일 기준 정수, 11~21)입니다. 보내면 묶는 칸 크기를 줌으로 정해, 같은 줌에서는 어디로 옮겨도 칸이 같습니다.
+ * 이때 범위에 걸친 칸은 범위 밖 부분까지 세므로, 범위 바로 바깥의 장소 · 묶음이 응답에 들어올 수 있습니다.
  */
 @RestController
 @RequestMapping("/places")

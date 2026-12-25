@@ -5,6 +5,7 @@ import com.pickong.place.application.dto.PlaceMapGroup;
 import com.pickong.place.application.dto.PlaceMapItem;
 import com.pickong.place.application.dto.PlaceMapQuery;
 import com.pickong.place.application.port.out.PlaceMapQueryPort;
+import com.pickong.place.domain.policy.MapCells;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -59,6 +60,14 @@ public class PlaceMapQueryAdapter implements PlaceMapQueryPort {
             + GROUP_COLUMNS + " GROUP BY floor(lng / ?), floor(degrees(ln(tan(radians(45 + lat / 2)))) / ?)) "
             + SELECT_GROUPS;
 
+    /** 칸 번호로 한 번 더 걸러, 넉넉하게 읽은 옆 칸의 장소가 따로 묶이지 않게 합니다. */
+    private static final String BY_CELLS = "WITH spots AS (" + SPOTS + """
+            ), cells AS (
+            SELECT *, floor(lng / ?) AS x, floor(degrees(ln(tan(radians(45 + lat / 2)))) / ?) AS y FROM spots
+            ), groups AS (
+            """ + GROUP_COLUMNS.replace("FROM spots", "FROM cells")
+            + " WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ? GROUP BY x, y) " + SELECT_GROUPS;
+
     private static final String LIST = """
             SELECT p.public_id, p.name, p.address, p.category, p.source_type,
                    ST_X(p.location::geometry) AS lng, ST_Y(p.location::geometry) AS lat
@@ -79,6 +88,14 @@ public class PlaceMapQueryAdapter implements PlaceMapQueryPort {
     @Override
     public List<PlaceMapGroup> groupByGrid(PlaceMapQuery query, double cellSize) {
         return jdbc.query(BY_GRID, (rs, rowNum) -> toGroup(rs), arguments(query, cellSize, cellSize));
+    }
+
+    @Override
+    public List<PlaceMapGroup> groupByCells(PlaceMapQuery query, MapCells cells) {
+        PlaceMapQuery area = new PlaceMapQuery(cells.west(), cells.south(), cells.east(), cells.north(),
+                query.category(), query.system(), query.notSavedBy(), query.zoom());
+        return jdbc.query(BY_CELLS, (rs, rowNum) -> toGroup(rs), arguments(area,
+                cells.cellSize(), cells.cellSize(), cells.minX(), cells.maxX(), cells.minY(), cells.maxY()));
     }
 
     @Override

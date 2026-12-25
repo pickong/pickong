@@ -1,5 +1,5 @@
 import { formatClusterCount, quantizePlaceBounds, type PlaceCluster, type SavedPlace } from "@/entities/place";
-import { inBounds, type LatLngBounds } from "@/shared/lib/geo";
+import { inBounds, type LatLng, type LatLngBounds } from "@/shared/lib/geo";
 import { mapGridZoom, type MapMarker, type MarkerPinColor } from "@/shared/map";
 import { SYSTEM_ALL_ZOOM } from "./nearbyToShow";
 
@@ -9,8 +9,9 @@ import { SYSTEM_ALL_ZOOM } from "./nearbyToShow";
  * - 그보다 작으면: 화면 격자 한 칸에 2곳 이상이면 숫자 원으로 묶고, 혼자면 낱개 핀
  *   (SYSTEM 핀은 11 이하에서 숨기지만, 저장 핀은 사라지면 안 되므로 같은 격자로 계속 묶습니다)
  * 격자는 서버가 SYSTEM 장소를 묶는 것과 같은 식입니다(백엔드 `MapGridPolicy.cellSizeAtZoom`, `PlaceMapQueryAdapter.groupByGrid`).
- * 범위도 SYSTEM 조회와 같이 바깥쪽으로 넓힌 범위(`quantizePlaceBounds`)를 써서 두 묶음의 칸이 맞습니다.
- * 범위 밖 저장 장소는 그리지 않습니다. 네이버 지도는 마커가 많을수록 마커를 떼고 붙이는 비용이 커지기 때문입니다(#436).
+ * 범위도 SYSTEM 조회와 같이 바깥쪽으로 넓힌 범위(`quantizePlaceBounds`)를 쓰고, 묶을 때는 그 범위에 걸친 칸 전체를 셉니다.
+ * 화면 가장자리에서 잘린 칸도 지도를 옮길 때 개수와 위치가 바뀌지 않습니다(백엔드 `MapCells`).
+ * 그 밖의 저장 장소는 그리지 않습니다. 네이버 지도는 마커가 많을수록 마커를 떼고 붙이는 비용이 커지기 때문입니다(#436).
  */
 
 /** 메르카토르 투영 위도(도 단위). 백엔드 SQL의 `degrees(ln(tan(radians(45 + lat / 2))))`와 같습니다. */
@@ -51,18 +52,25 @@ export function layoutSavedPins(
     return { singles: saved.filter((s) => keepIds.has(s.id)), clusters: [] };
   }
   const area = quantizePlaceBounds(bounds);
-  const shown = saved.filter((s) => keepIds.has(s.id) || inBounds(s.place.location, area));
   if (Math.floor(zoom) >= SYSTEM_ALL_ZOOM) {
-    return { singles: shown, clusters: [] };
+    return { singles: saved.filter((s) => keepIds.has(s.id) || inBounds(s.place.location, area)), clusters: [] };
   }
 
   const gridZoom = mapGridZoom(zoom);
   const cell = mapGridCellSize(gridZoom);
+  const cellOf = ({ lat, lng }: LatLng) => ({ x: Math.floor(lng / cell), y: Math.floor(mercatorLatitude(lat) / cell) });
+  const min = cellOf({ lat: area.south, lng: area.west });
+  const max = cellOf({ lat: area.north, lng: area.east });
+  const shown = saved.filter((s) => {
+    if (keepIds.has(s.id)) return true;
+    const { x, y } = cellOf(s.place.location);
+    return x >= min.x && x <= max.x && y >= min.y && y <= max.y;
+  });
   const cells = new Map<string, SavedPlace[]>();
   for (const s of shown) {
     if (keepIds.has(s.id)) continue;
-    const { lat, lng } = s.place.location;
-    const key = `${gridZoom}:${Math.floor(lng / cell)}:${Math.floor(mercatorLatitude(lat) / cell)}`;
+    const { x, y } = cellOf(s.place.location);
+    const key = `${gridZoom}:${x}:${y}`;
     const members = cells.get(key);
     if (members) members.push(s);
     else cells.set(key, [s]);

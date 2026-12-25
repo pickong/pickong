@@ -48,8 +48,13 @@ public final class MapGridPolicy {
         return Math.max(east - west, mercatorLatitude(north) - mercatorLatitude(south));
     }
 
-    private static double mercatorLatitude(double latitude) {
+    static double mercatorLatitude(double latitude) {
         double clamped = Math.clamp(latitude, -MAX_LATITUDE, MAX_LATITUDE);
         return Math.toDegrees(Math.log(Math.tan(Math.toRadians(45 + clamped / 2))));
+    }
+
+    /** mercatorLatitude의 역함수 */
+    static double latitude(double mercatorLatitude) {
+        return 2 * Math.toDegrees(Math.atan(Math.exp(Math.toRadians(mercatorLatitude)))) - 90;
     }
 }

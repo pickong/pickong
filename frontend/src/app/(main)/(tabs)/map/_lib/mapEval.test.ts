@@ -139,7 +139,11 @@ const systemCell = (view: View) => mapGridCellSize(mapGridZoom(view.zoom));
 /** 서버가 묶을 때 읽는 범위 안인지 */
 function inSystemRange(p: LatLng, view: View): boolean {
   const area = quantizePlaceBounds(boundsOf(view));
-  return p.lng >= area.west && p.lng <= area.east && p.lat >= area.south && p.lat <= area.north;
+  const cell = systemCell(view);
+  const x = Math.floor(p.lng / cell);
+  const y = Math.floor(mercatorLatitude(p.lat) / cell);
+  return x >= Math.floor(area.west / cell) && x <= Math.floor(area.east / cell)
+    && y >= Math.floor(mercatorLatitude(area.south) / cell) && y <= Math.floor(mercatorLatitude(area.north) / cell);
 }
 
 const cellKey = (p: LatLng, cell: number) => `${Math.floor(p.lng / cell)}:${Math.floor(mercatorLatitude(p.lat) / cell)}`;

@@ -202,7 +202,7 @@ export const placeRoutes: Route[] = [
      * 지도 범위 안의 장소 (일반 지도처럼 주변 장소 표시용). bbox=서,남,동,북 · category(선택)
      * 좌표가 많으면 백엔드처럼 격자로 묶어 clusters로 돌려줍니다 (mocks/lib/placeMap.ts).
      * cluster=false면 묶지 않은 목록(이름순 최대 500곳)을 places로만 돌려줍니다.
-     * zoom(11~21 정수)을 보내면 묶는 칸 크기를 범위 대신 줌으로 정합니다.
+     * zoom(11~21 정수)을 보내면 묶는 칸 크기를 범위 대신 줌으로 정하고, 범위에 걸친 칸은 전체를 셉니다.
      * excludeSaved=true면 로그인한 회원이 저장한 장소를 뺍니다 (묶음 개수에서도).
      * system=true면 출처가 SYSTEM인 장소만, false면 SYSTEM이 아닌 장소만 (mock에서는 직접 등록하지 않은 장소를 SYSTEM으로 봅니다).
      */
@@ -221,14 +221,13 @@ export const placeRoutes: Route[] = [
       const category = query.get("category");
       const system = query.get("system");
       const mine = new Set(query.get("excludeSaved") === "true" ? mySaved(currentUserId(ctx) ?? ME_ID).map((s) => s.placeId) : []);
-      const inView = db.places
-        .filter((p) => inBounds(p, bounds))
+      const matching = db.places
         .filter((p) => !category || p.category === category)
         .filter((p) => system === null || (system === "true") === !p.isCustom)
         .filter((p) => p.visibility === "PUBLIC")
         .filter((p) => !mine.has(p.id));
-      if (query.get("cluster") === "false") return { places: listPlaces(inView).map(placeDto), clusters: [] };
-      const { places, clusters } = clusterPlaces(inView, bounds, zoom);
+      if (query.get("cluster") === "false") return { places: listPlaces(matching.filter((p) => inBounds(p, bounds))).map(placeDto), clusters: [] };
+      const { places, clusters } = clusterPlaces(matching, bounds, zoom);
       return { places: places.map(placeDto), clusters };
     },
   },

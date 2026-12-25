@@ -14,6 +14,7 @@ import com.pickong.place.application.port.out.PlacePersistencePort;
 import com.pickong.place.domain.PlaceErrorCode;
 import com.pickong.place.domain.model.Place;
 import com.pickong.place.domain.policy.MapBoundsPolicy;
+import com.pickong.place.domain.policy.MapCells;
 import com.pickong.place.domain.policy.MapGridPolicy;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,16 +47,15 @@ public class PlaceQueryService implements PlaceQueryUseCase {
     @Override
     public PlaceMapResult findMap(PlaceMapQuery query) {
         validate(query);
-        double cellSize = cellSize(query);
         // SYSTEM 장소는 개수와 관계없이 화면 격자로 묶습니다. 밀도가 중간인 곳도 겹치는 만큼만 묶이고,
         // 한 칸에 한 곳뿐이면 장소 그대로 돌려줍니다 (#255).
         // cluster=false 요청은 컨트롤러에서 findInBounds()로 가므로 여기서는 묶음 요청만 받습니다.
         if (Boolean.TRUE.equals(query.system())) {
-            return toResult(placeMap.groupByGrid(query, cellSize));
+            return toResult(groupByGrid(query));
         }
         List<PlaceMapGroup> groups = placeMap.groupBySpot(query, MAX_SPOTS + 1);
         if (groups.size() > MAX_SPOTS) {
-            groups = placeMap.groupByGrid(query, cellSize);
+            groups = groupByGrid(query);
         }
         return toResult(groups);
     }
@@ -66,13 +66,21 @@ public class PlaceQueryService implements PlaceQueryUseCase {
         return placeMap.list(query, MAX_LIST);
     }
 
-    /** 화면의 줌을 받았으면 줌으로, 아니면 (또는 범위가 그 줌의 화면보다 훨씬 넓으면) 범위로 칸 크기를 정합니다. */
-    private static double cellSize(PlaceMapQuery query) {
+    /**
+     * 화면의 줌을 받았으면 줌으로 칸 크기를 정하고, 범위에 걸친 칸은 화면 밖 부분까지 전부 셉니다.
+     * 줌이 없거나 범위가 그 줌의 화면보다 훨씬 넓으면, 범위로 칸 크기를 정하고 범위 안만 셉니다.
+     */
+    private List<PlaceMapGroup> groupByGrid(PlaceMapQuery query) {
+        double west = query.west();
+        double south = query.south();
+        double east = query.east();
+        double north = query.north();
         Integer zoom = query.zoom();
-        if (zoom != null && MapGridPolicy.fitsZoom(query.west(), query.south(), query.east(), query.north(), zoom)) {
-            return MapGridPolicy.cellSizeAtZoom(zoom);
+        if (zoom != null && MapGridPolicy.fitsZoom(west, south, east, north, zoom)) {
+            double cellSize = MapGridPolicy.cellSizeAtZoom(zoom);
+            return placeMap.groupByCells(query, MapCells.covering(west, south, east, north, cellSize));
         }
-        return MapGridPolicy.cellSize(query.west(), query.south(), query.east(), query.north());
+        return placeMap.groupByGrid(query, MapGridPolicy.cellSize(west, south, east, north));
     }
 
     private static PlaceMapResult toResult(List<PlaceMapGroup> groups) {

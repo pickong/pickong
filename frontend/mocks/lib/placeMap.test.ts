@@ -80,6 +80,18 @@ describe("clusterPlaces", () => {
   });
 });
 
+describe("clusterPlaces (줌으로 정한 칸)", () => {
+  it("범위에 걸친 칸은 범위 밖 장소까지 세고, 줌이 없으면 범위 안만 셈", () => {
+    const all = [...spread(MAX_SPOTS + 1), point("out", 37.52, 127.1003)];
+    const total = (zoom: number | null) => {
+      const { places, clusters } = clusterPlaces(all, { ...BOUNDS, east: 127.1 }, zoom);
+      return places.length + clusters.reduce((sum, c) => sum + c.count, 0);
+    };
+    expect(total(12)).toBe(all.length);
+    expect(total(null)).toBe(all.length - 1);
+  });
+});
+
 describe("listPlaces", () => {
   it("이름순으로 정렬함", () => {
     const list = listPlaces([point("1", 37.5, 127, "카페"), point("2", 37.5, 127, "가게"), point("3", 37.5, 127, "나무")]);

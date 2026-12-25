@@ -20,6 +20,7 @@ import com.pickong.place.application.dto.PlaceMapQuery;
 import com.pickong.place.application.port.out.PlaceMapQueryPort;
 import com.pickong.place.application.port.out.PlacePersistencePort;
 import com.pickong.place.domain.PlaceErrorCode;
+import com.pickong.place.domain.policy.MapCells;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -89,13 +90,14 @@ class PlaceQueryServiceTest {
         // 줌 15 화면을 100m씩 다르게 넓힌 두 범위
         PlaceMapQuery narrow = new PlaceMapQuery(127.022, 37.492, 127.033, 37.504, null, true, null, 15);
         PlaceMapQuery wide = new PlaceMapQuery(127.022, 37.488, 127.034, 37.505, null, true, null, 15);
-        given(placeMap.groupByGrid(any(), anyDouble())).willReturn(List.of());
+        given(placeMap.groupByCells(any(), any())).willReturn(List.of());
 
         service.findMap(narrow);
         service.findMap(wide);
 
-        verify(placeMap).groupByGrid(narrow, 0x1p-9);
-        verify(placeMap).groupByGrid(wide, 0x1p-9);
+        verify(placeMap).groupByCells(narrow, MapCells.covering(127.022, 37.492, 127.033, 37.504, 0x1p-9));
+        verify(placeMap).groupByCells(wide, MapCells.covering(127.022, 37.488, 127.034, 37.505, 0x1p-9));
+        verify(placeMap, never()).groupByGrid(any(), anyDouble());
     }
 
     @Test

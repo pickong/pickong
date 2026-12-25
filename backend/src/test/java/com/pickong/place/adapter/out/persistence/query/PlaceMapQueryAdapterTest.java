@@ -8,6 +8,7 @@ import com.pickong.place.application.dto.PlaceMapGroup;
 import com.pickong.place.application.dto.PlaceMapItem;
 import com.pickong.place.application.dto.PlaceMapQuery;
 import com.pickong.place.application.port.out.PlaceMapQueryPort;
+import com.pickong.place.domain.policy.MapCells;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -140,6 +141,57 @@ class PlaceMapQueryAdapterTest {
     }
 
     @Test
+    @DisplayName("칸으로 묶으면 범위에 걸친 칸은 범위 밖 장소까지 세고, 걸치지 않은 칸은 세지 않는다")
+    void groupByCells() {
+        double cell = 0x1p-6; // 0.015625도. 경도 130은 칸 경계입니다
+        insert("범위 안", 130.010, 35.011, "CAFE");
+        insert("같은 칸, 범위 밖", 130.014, 35.011, "CAFE");
+        insert("옆 칸", 130.016, 35.011, "CAFE");
+        PlaceMapQuery query = new PlaceMapQuery(130.005, 35.0105, 130.012, 35.0115, null, true, null, 12);
+
+        assertThat(port.groupByGrid(query, cell)).singleElement()
+                .satisfies(g -> assertThat(g.single().name()).isEqualTo("범위 안"));
+        assertThat(port.groupByCells(query, covering(query, cell))).singleElement().satisfies(g -> {
+            assertThat(g.cluster().count()).isEqualTo(2);
+            assertThat(g.cluster().east()).isEqualTo(130.014);
+        });
+    }
+
+    @Test
+    @DisplayName("칸으로 묶으면 지도를 조금 옮겨도 같은 칸의 묶음은 개수와 위치가 같다")
+    void groupByCellsIsStable() {
+        for (int i = 0; i < 40; i++) {
+            insert("장소" + i, 130.001 + i * 0.0011, 35.001 + (i * 7 % 40) * 0.0011, "CAFE");
+        }
+        PlaceMapQuery here = new PlaceMapQuery(130.005, 35.005, 130.030, 35.030, null, true, null, 12);
+        PlaceMapQuery moved = new PlaceMapQuery(130.009, 35.008, 130.030, 35.030, null, true, null, 12);
+
+        assertThat(port.groupByCells(moved, covering(moved, 0x1p-6)))
+                .isEqualTo(port.groupByCells(here, covering(here, 0x1p-6)));
+        assertThat(port.groupByGrid(moved, 0x1p-6)).isNotEqualTo(port.groupByGrid(here, 0x1p-6));
+    }
+
+    @Test
+    @DisplayName("칸으로 묶어도 비공개 · 삭제된 장소, 다른 카테고리 · 출처, 회원이 저장한 장소는 세지 않는다")
+    void groupByCellsFilters() {
+        insert("보임", 130.010, 35.011, "CAFE");
+        insert("비공개", 130.010, 35.011, "CAFE");
+        insert("삭제", 130.010, 35.011, "CAFE");
+        insert("다른 카테고리", 130.010, 35.011, "SHOP");
+        insert("직접", 130.010, 35.011, "CAFE");
+        insert("저장", 130.010, 35.011, "CAFE");
+        jdbc.update("UPDATE places SET visibility = 'PRIVATE' WHERE name = '비공개'");
+        jdbc.update("UPDATE places SET deleted_at = now() WHERE name = '삭제'");
+        jdbc.update("UPDATE places SET source_type = 'CUSTOM' WHERE name = '직접'");
+        long me = user("map_me");
+        save(me, "저장");
+        PlaceMapQuery query = new PlaceMapQuery(130.005, 35.005, 130.012, 35.012, "CAFE", true, me, 12);
+
+        assertThat(port.groupByCells(query, covering(query, 0x1p-6))).singleElement()
+                .satisfies(g -> assertThat(g.single().name()).isEqualTo("보임"));
+    }
+
+    @Test
     @DisplayName("범위 밖 · 비공개 · 삭제된 장소는 읽지 않는다")
     void hidden() {
         insert("밖", 130.2, 35.05, "CAFE");
@@ -151,6 +203,10 @@ class PlaceMapQueryAdapterTest {
         assertThat(port.list(AREA, 10)).isEmpty();
         assertThat(port.groupBySpot(AREA, 10)).isEmpty();
         assertThat(port.groupByGrid(AREA, 0.0625)).isEmpty();
+    }
+
+    private static MapCells covering(PlaceMapQuery query, double cellSize) {
+        return MapCells.covering(query.west(), query.south(), query.east(), query.north(), cellSize);
     }
 
     private long user(String username) {
