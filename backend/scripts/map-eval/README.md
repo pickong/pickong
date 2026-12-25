@@ -77,6 +77,10 @@ cd frontend && MAP_EVAL_DUMP=<dump.jsonl> MAP_EVAL_OUT=<결과 폴더> npx vites
 
 # 실제 Spring API: 테스트 소스의 MapEvalServer(실제 앱 + 실험용 조회 GET /places/eval-representatives)를 띄운 뒤
 # 위 명령에 MAP_EVAL_URL · MAP_EVAL_JWT_SECRET을 더해 다시 실행합니다. 대량 DB에서는 MAP_EVAL_SCALED=1
+
+# 서비스 API가 계산과 같은 후보를 같은 순서로 돌려주는지 (일반 앱을 띄운 상태에서)
+MAP_EVAL_SERVICE=1 MAP_EVAL_URL=http://localhost:8099 MAP_EVAL_DUMP=<dump.jsonl> MAP_EVAL_OUT=<결과 폴더> \
+  npx vitest run map/_lib/representativeEval -t "서비스 API"
 ```
 
 - `sqlBench.mjs`의 방식 이름은 `파일[-fast][@순위][:칸마다 개수]`입니다. `-fast`는 좌표 변환과 로그 계산을 줄인 조회(`_spots_fast.sql`)입니다.

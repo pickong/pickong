@@ -434,3 +434,25 @@ describe.skipIf(!BASE_URL || !DUMP)("실험용 서버", () => {
     write("api.json", rows);
   });
 });
+
+describe.skipIf(!BASE_URL || !DUMP || process.env.MAP_EVAL_SERVICE !== "1")("서비스 API (GET /places/representatives)", () => {
+  it("칸 · 후보 · 순서가 계산한 것과 같은지, 저장 · 비공개 장소가 없는지", { timeout: 600_000 }, async () => {
+    mkdirSync(OUT_DIR, { recursive: true });
+    const spots = loadSpots(0);
+    const known = new Map(spots.map((s) => [s.id, s]));
+    let places = 0;
+    for (const category of [null, "CAFE"]) {
+      const grid = new Grid(eligible(spots).filter((s) => !category || s.category === category));
+      for (const view of VIEWS) {
+        const path = `/places/representatives?bbox=${bboxOf(view)}&zoom=${view.zoom}${category ? `&category=${category}` : ""}`;
+        const { cells } = JSON.parse((await request(path)).body.toString()) as { cells: { places: { id: string; name: string }[] }[] };
+        const server = cells.map((c) => c.places.map((p) => p.id).join());
+        expect(server.sort()).toEqual(cellsOf(view, view.zoom, grid).map(([, list]) => list.slice(0, 5).map((s) => s.id).join()).sort());
+        const all = cells.flatMap((c) => c.places);
+        expect(all.filter((p) => !known.has(p.id) || known.get(p.id)!.saved || p.name.includes("비공개"))).toEqual([]);
+        places += all.length;
+      }
+    }
+    write("service-check.json", { requests: VIEWS.length * 2, places, mismatched: 0, savedOrPrivate: 0 });
+  });
+});
