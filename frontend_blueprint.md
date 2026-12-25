@@ -1081,7 +1081,8 @@ app/(main)/map/
     ├── visitStatus.ts          # 방문 완료 ↔ 가고 싶은 곳 전환 (순수 함수). 장소 카드 · 선택 관리 버튼이 씀
     ├── visitStatus.test.ts
     ├── savedPinClusters.ts     # 저장 핀 묶기: SYSTEM 핀과 같은 격자 · 줌 기준, 화면 밖 핀 빼기 (순수 함수, #437)
-    └── savedPinClusters.test.ts
+    ├── savedPinClusters.test.ts
+    └── mapEval.test.ts         # 지도 조회 측정 (MAP_EVAL_URL이 있을 때만 실행, backend/scripts/map-eval/README.md)
 
 shared/map/
 ├── index.ts                    # Map, MapMarker, MarkerCluster, LatLng, Bounds만 export
@@ -1098,7 +1099,9 @@ shared/map/
 **흐름:** 필터는 URL에 있으므로 서버가 처음부터 필터된 결과를 그릴 수 있고, 링크를 공유해도 같은 화면이 열립니다. 1차에는 저장 장소 수가 적으므로 전부 불러오고, 많아지면 `savedPlaceQueries.inBounds(bounds)`(지도 화면 범위 조회, 기획서 8.1)로 바꿉니다. 이때 바뀌는 곳은 `MyMap.tsx`와 `entities/place/api`뿐입니다.
 
 **저장 핀 묶기 (#437):** 저장 장소는 모두 받아 오지만 지도에는 화면 안(SYSTEM 조회와 같이 `quantizePlaceBounds`로 넓힌 범위)의 핀만 올리고, SYSTEM 핀과 같은 기준으로 묶습니다(`map/_lib/savedPinClusters.ts`, 순수 함수).
-- 격자: 백엔드 `MapGridPolicy.cellSize`와 같은 식(긴 변 최대 10칸, 칸 크기는 2의 거듭제곱, 위도는 메르카토르)으로 `floor(lng / 칸)` · `floor(메르카토르 위도 / 칸)`마다 묶습니다. 한 칸에 1곳이면 낱개 핀입니다.
+- 격자: 백엔드 `MapGridPolicy.cellSizeAtZoom`과 같은 식(칸 크기 `2^(6-줌)`도, 위도는 메르카토르)으로 `floor(lng / 칸)` · `floor(메르카토르 위도 / 칸)`마다 묶습니다. 한 칸에 1곳이면 낱개 핀입니다. 줌은 `shared/map`의 `mapGridZoom`으로 맞춘 정수이고, SYSTEM 조회에도 같은 값을 `zoom`으로 보냅니다.
+- 화면 가장자리: 범위에 걸친 칸은 화면 밖 부분까지 셉니다(백엔드 `MapCells`와 같음). 지도를 옮겨도 같은 칸의 개수와 위치가 바뀌지 않습니다.
+- 겹침: 같은 장소(id)는 내 저장 → 게시물 → SYSTEM 순서로 한 번만 그립니다(`nearbyToShow.ts`). SYSTEM 묶음 개수에서도 저장한 장소를 뺍니다(`excludeSaved`).
 - 줌: 17 이상은 모두 낱개 핀, 16 이하는 격자 묶음입니다. SYSTEM 핀은 11 이하에서 숨기지만 저장 핀은 사라지면 안 되므로 같은 격자로 계속 묶습니다.
 - 묶음은 저장 핀(가고 싶은 곳) 색 숫자 원(`saved-cluster:` id)으로 SYSTEM 묶음(진한 회색)과 구분합니다. 누르면 SYSTEM 묶음처럼 그 범위로 확대하고, 확대해도 나뉘지 않으면(`isStackedCluster`) `SavedClusterSheet` 목록을 엽니다. 선택한 핀은 묶지 않습니다.
 - 낱개 저장 핀은 크기 · 색(방문 상태별 저장 핀 색)을 그대로 두고, 원 안에 장소 카테고리 아이콘(`savedPinIcon`, SYSTEM 핀과 같은 아이콘)을 그립니다. 기타 · 모르는 카테고리는 기타 아이콘이 핀 모양이라 아이콘 없이 빈 원입니다. 숫자는 묶음 핀에만 쓰고, 저장 순서 번호는 보여 주지 않습니다(#490). 지도에는 `MapMarker.icon`으로 넘기고, 핀 색 설정의 미리 보기도 같은 모습입니다.
