@@ -18,9 +18,9 @@ export const placeKeys = {
   bounds: () => [...placeKeys.all, "bounds"] as const,
   clusters: () => [...placeKeys.all, "cluster"] as const,
   inBounds: (key: string, category: PlaceCategory | null, options: PlaceBoundsOptions = {}) =>
-    [...placeKeys.bounds(), key, category, options.system ?? null, options.cluster ?? true] as const,
-  inCluster: (id: string, category: PlaceCategory | null, system: boolean | null = null) =>
-    [...placeKeys.clusters(), id, category, system] as const,
+    [...placeKeys.bounds(), key, category, options.system ?? null, options.cluster ?? true, options.excludeSaved ?? false] as const,
+  inCluster: (id: string, category: PlaceCategory | null, options: ClusterPlacesOptions = {}) =>
+    [...placeKeys.clusters(), id, category, options.system ?? null, options.excludeSaved ?? false] as const,
   saved: () => ["saved-places"] as const,
   mapCategories: () => ["me", "map-categories"] as const,
   pinColors: () => ["me", "pin-colors"] as const,
@@ -58,12 +58,17 @@ export const useSavedPlaces = (enabled = true, refetchOnMount?: "always") =>
 /**
  * 지도 범위 조회 옵션.
  * - system: true면 출처가 SYSTEM인 장소만, false면 SYSTEM이 아닌 장소만. 없으면 전체
+ * - excludeSaved: true면 내가 저장한 장소를 뺍니다. 저장 핀을 따로 그리는 화면에서 묶음 개수에 또 세지 않게 합니다
  * - cluster: false면 묶지 않고 장소만 돌려받습니다 (서버 최대 500곳). 기본은 묶음
  */
 export interface PlaceBoundsOptions {
   system?: boolean;
+  excludeSaved?: boolean;
   cluster?: boolean;
 }
+
+/** 묶음 하나의 장소 목록 조건. 그 묶음을 만들 때와 같아야 개수와 목록이 맞습니다. */
+export type ClusterPlacesOptions = Pick<PlaceBoundsOptions, "system" | "excludeSaved">;
 
 const NO_PLACES: PlacesInBounds = { places: [], clusters: [] };
 const categoryFilter = (category: PlaceCategory | "ALL") => (category === "ALL" ? null : category);
@@ -83,7 +88,7 @@ export function usePlacesInBounds(
   const allowed = !!bounds && isPlaceBoundsQueryAllowed(bounds);
   const quantized = allowed && bounds ? quantizePlaceBounds(bounds) : null;
   const key = quantized ? placeBoundsCacheKey(quantized) : "";
-  const filter = { category: categoryFilter(category), system: options.system };
+  const filter = { category: categoryFilter(category), system: options.system, excludeSaved: options.excludeSaved };
   const result = useQuery({
     queryKey: placeKeys.inBounds(key || "none", filter.category, options),
     queryFn: async ({ signal }): Promise<PlacesInBounds> =>
@@ -102,15 +107,15 @@ export function usePlacesInBounds(
   return { ...result, data: result.data ?? NO_PLACES };
 }
 
-/** 한 묶음에 든 장소 목록. 묶음을 열었을 때만 조회합니다. system은 묶음을 만들 때와 같은 출처 조건입니다. */
+/** 한 묶음에 든 장소 목록. 묶음을 열었을 때만 조회합니다. options는 묶음을 만들 때와 같은 조건입니다. */
 export function usePlacesInCluster(
   cluster: PlaceCluster | null,
   category: PlaceCategory | "ALL" = "ALL",
-  system?: boolean,
+  options: ClusterPlacesOptions = {},
 ) {
-  const filter = { category: categoryFilter(category), system };
+  const filter = { category: categoryFilter(category), system: options.system, excludeSaved: options.excludeSaved };
   return useQuery({
-    queryKey: placeKeys.inCluster(cluster?.id ?? "none", filter.category, system ?? null),
+    queryKey: placeKeys.inCluster(cluster?.id ?? "none", filter.category, options),
     queryFn: ({ signal }) => placeApi.listInBounds(cluster!.bounds, filter, signal),
     enabled: !!cluster,
     staleTime: 60_000,

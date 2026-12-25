@@ -20,6 +20,8 @@ public class PlaceMapQueryAdapter implements PlaceMapQueryPort {
     /**
      * 범위 조건. 출처 조건은 SYSTEM 장소를 묶음과 따로 그리기 위한 것입니다 (PlaceMapQuery.system).
      * &&는 float 정밀도의 사각형 비교라 경계 밖 장소가 섞일 수 있어 좌표를 한 번 더 비교합니다.
+     * 마지막 조건은 회원이 저장한 장소를 뺍니다 (PlaceMapQuery.notSavedBy). 회원이 null이면 빈 목록이라 아무것도 빼지 않습니다.
+     * saved_places는 savedplace 모듈 테이블이지만 query/ 아래 읽기 전용 SQL이라 허용합니다 (blueprint 6.1).
      */
     private static final String WHERE_IN_BOUNDS = """
              WHERE p.visibility = 'PUBLIC' AND p.deleted_at IS NULL
@@ -28,6 +30,7 @@ public class PlaceMapQueryAdapter implements PlaceMapQueryPort {
                AND ST_Y(p.location::geometry) BETWEEN ? AND ?
                AND (CAST(? AS varchar) IS NULL OR p.category = ?)
                AND (CAST(? AS boolean) IS NULL OR (p.source_type = 'SYSTEM') = CAST(? AS boolean))
+               AND p.id NOT IN (SELECT sp.place_id FROM saved_places sp WHERE sp.user_id = CAST(? AS bigint))
             """;
 
     /** 묶는 동안에는 좌표만 다룹니다. 장소 값은 혼자 있는 장소만 나중에 읽습니다. */
@@ -91,6 +94,7 @@ public class PlaceMapQueryAdapter implements PlaceMapQueryPort {
         values.add(query.category());
         values.add(query.system());
         values.add(query.system());
+        values.add(query.notSavedBy());
         values.addAll(List.of(rest));
         return values.toArray();
     }

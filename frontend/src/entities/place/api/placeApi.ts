@@ -32,16 +32,19 @@ export interface UpdateSavedPlacesInput {
 /**
  * 지도 범위 조회 조건.
  * system: true면 출처가 SYSTEM인 장소만, false면 SYSTEM이 아닌 장소만. 없으면 전체
+ * excludeSaved: true면 내가 저장한 장소를 뺍니다 (묶음 개수에서도 빠집니다)
  */
 export interface PlaceBoundsFilter {
   category: PlaceCategory | null;
   system?: boolean;
+  excludeSaved?: boolean;
 }
 
-const boundsQuery = (b: LatLngBounds, { category, system }: PlaceBoundsFilter) => ({
+const boundsQuery = (b: LatLngBounds, { category, system, excludeSaved }: PlaceBoundsFilter) => ({
   bbox: [b.west, b.south, b.east, b.north].join(","),
   ...(category && { category }),
   ...(system !== undefined && { system: String(system) }),
+  ...(excludeSaved && { excludeSaved: "true" }),
 });
 
 export const placeApi = {

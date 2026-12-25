@@ -121,6 +121,25 @@ class PlaceMapQueryAdapterTest {
     }
 
     @Test
+    @DisplayName("회원이 저장한 장소를 빼면 묶음 개수와 목록에서 모두 빠지고, 다른 회원의 저장은 상관없다")
+    void notSavedBy() {
+        insert("내 저장", 130.011, 35.011, "CAFE");
+        insert("남의 저장", 130.012, 35.011, "CAFE");
+        insert("아무도", 130.013, 35.011, "CAFE");
+        long me = user("map_me");
+        save(me, "내 저장");
+        save(user("map_other"), "남의 저장");
+        PlaceMapQuery query = new PlaceMapQuery(AREA.west(), AREA.south(), AREA.east(), AREA.north(), null, true, me);
+
+        assertThat(port.groupByGrid(AREA, 0.0625)).singleElement()
+                .satisfies(g -> assertThat(g.cluster().count()).isEqualTo(3));
+        assertThat(port.groupByGrid(query, 0.0625)).singleElement()
+                .satisfies(g -> assertThat(g.cluster().count()).isEqualTo(2));
+        assertThat(port.groupBySpot(query, 10)).hasSize(2);
+        assertThat(port.list(query, 10)).extracting(PlaceMapItem::name).containsExactlyInAnyOrder("남의 저장", "아무도");
+    }
+
+    @Test
     @DisplayName("범위 밖 · 비공개 · 삭제된 장소는 읽지 않는다")
     void hidden() {
         insert("밖", 130.2, 35.05, "CAFE");
@@ -132,6 +151,17 @@ class PlaceMapQueryAdapterTest {
         assertThat(port.list(AREA, 10)).isEmpty();
         assertThat(port.groupBySpot(AREA, 10)).isEmpty();
         assertThat(port.groupByGrid(AREA, 0.0625)).isEmpty();
+    }
+
+    private long user(String username) {
+        return jdbc.queryForObject("INSERT INTO users (username) VALUES (?) RETURNING id", Long.class, username);
+    }
+
+    private void save(long userId, String placeName) {
+        jdbc.update("""
+                INSERT INTO saved_places (user_id, place_id, source_type)
+                SELECT ?, id, 'SEARCH' FROM places WHERE name = ?
+                """, userId, placeName);
     }
 
     private void insert(String name, double lng, double lat, String category) {

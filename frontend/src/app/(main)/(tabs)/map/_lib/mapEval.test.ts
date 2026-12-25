@@ -128,7 +128,7 @@ async function fetchSystem(view: View): Promise<PlacesInBounds> {
   const area = quantizePlaceBounds(boundsOf(view));
   const mode = systemPlaceView(view.zoom);
   if (mode === "hidden") return { places: [], clusters: [] };
-  const filter = { category: null, system: true };
+  const filter = { category: null, system: true, excludeSaved: true };
   if (mode === "all") return { places: await placeApi.listInBounds(area, filter), clusters: [] };
   return placeApi.inBounds(area, filter);
 }

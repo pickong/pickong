@@ -8,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.pickong.common.error.GlobalExceptionHandler;
+import com.pickong.common.security.LoginUser;
+import com.pickong.common.web.CurrentUserArgumentResolver;
 import com.pickong.place.application.dto.PlaceCluster;
 import com.pickong.place.application.dto.PlaceMapItem;
 import com.pickong.place.application.dto.PlaceMapQuery;
@@ -15,6 +17,7 @@ import com.pickong.place.application.dto.PlaceMapResult;
 import com.pickong.place.application.port.in.PlaceQueryUseCase;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +25,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
@@ -40,8 +45,14 @@ class PlaceControllerTest {
     void setUp() {
         mockMvc = MockMvcBuilders.standaloneSetup(new PlaceController(places))
                 .setControllerAdvice(new GlobalExceptionHandler())
+                .setCustomArgumentResolvers(new CurrentUserArgumentResolver())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(JsonMapper.builder().build()))
                 .build();
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
     }
 
     @Test
@@ -112,6 +123,27 @@ class PlaceControllerTest {
         mockMvc.perform(get("/places").param("bbox", "126,37,127,38").param("system", "false"))
                 .andExpect(status().isOk());
         verify(places).findMap(withoutSystem);
+    }
+
+    @Test
+    @DisplayName("excludeSaved=true면 로그인한 회원이 저장한 장소를 빼는 조건을 묶음 · 목록에 모두 전달하고, 없으면 빼지 않는다")
+    void excludeSaved() throws Exception {
+        LoginUser viewer = new LoginUser(7L);
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(viewer, null, List.of()));
+        PlaceMapQuery withoutMine = new PlaceMapQuery(126.0, 37.0, 127.0, 38.0, null, true, 7L);
+        PlaceMapQuery everything = new PlaceMapQuery(126.0, 37.0, 127.0, 38.0, null, true);
+        given(places.findMap(withoutMine)).willReturn(new PlaceMapResult(List.of(), List.of()));
+        given(places.findInBounds(withoutMine)).willReturn(List.of());
+        given(places.findMap(everything)).willReturn(new PlaceMapResult(List.of(), List.of()));
+
+        var request = get("/places").param("bbox", "126,37,127,38").param("system", "true");
+        mockMvc.perform(request).andExpect(status().isOk());
+        verify(places).findMap(everything);
+        mockMvc.perform(request.param("excludeSaved", "true")).andExpect(status().isOk());
+        verify(places).findMap(withoutMine);
+        mockMvc.perform(request.param("cluster", "false")).andExpect(status().isOk());
+        verify(places).findInBounds(withoutMine);
     }
 
     @Test
