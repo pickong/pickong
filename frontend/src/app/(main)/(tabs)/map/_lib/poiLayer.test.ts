@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SYSTEM_PIN_COLORS, SYSTEM_PIN_PALETTE, type MapPlace } from "@/entities/place";
 import type { MapMarker } from "@/shared/map";
 import { poiSpacing } from "./poiDensity";
-import { individualSlots, layoutPoiLayer, poiColorToken, previousPlacement, representativeSlots, toPoiMarker } from "./poiLayer";
+import { poiTitle } from "./poiDesign";
+import { densityOf, individualSlots, layoutPoiLayer, poiColorToken, previousPlacement, representativeSlots, toPoiMarker } from "./poiLayer";
 import { pixelView } from "./poiLayout";
 
 const place = (id: string, lat: number, lng: number) => ({ id, name: `가게 ${id}`, category: "CAFE", location: { lat, lng } }) as MapPlace;
@@ -59,8 +60,18 @@ describe("poiLayer", () => {
   it("회원이 고를 수 있는 핀 색마다 차분한 색이 있다", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
     for (const { colorToken } of Object.values(SYSTEM_PIN_PALETTE)) expect(css).toContain(`${poiColorToken(colorToken)}:`);
-    const marker = toPoiMarker({ item: { id: "poi:a", position: { lat: 1, lng: 1 }, title: "a", place: place("a", 1, 1) }, side: null }, { ...DEFAULT_SYSTEM_PIN_COLORS, CAFE: "TEAL" });
-    expect(marker).toMatchObject({ tone: "symbol", appearance: { colorToken: "--color-poi-teal" } });
+    const marker = toPoiMarker({ item: { id: "poi:a", position: { lat: 1, lng: 1 }, title: "a", place: place("a", 1, 1) }, side: null }, { ...DEFAULT_SYSTEM_PIN_COLORS, CAFE: "TEAL" }, poiTitle("balanced"));
+    expect(marker).toMatchObject({ tone: "symbol", titleStyle: "regular", appearance: { colorToken: "--color-poi-teal" } });
+    expect(marker.appearance).not.toHaveProperty("titleColorToken");
+  });
+
+  it("D-2 · D-3은 아이콘 색을 두고 이름 색만 바꾸며, 배치 간격은 D-1과 같다", () => {
+    const placed = { item: { id: "poi:a", position: { lat: 1, lng: 1 }, title: "a", place: place("a", 1, 1) }, side: null };
+    const marker = (design: "balanced-dark" | "balanced-strong") => toPoiMarker(placed, DEFAULT_SYSTEM_PIN_COLORS, poiTitle(design));
+    const appearance = { colorToken: "--color-poi-brown", titleColorToken: "--color-poi-title-brown" };
+    expect(marker("balanced-dark")).toMatchObject({ titleStyle: "regular", appearance });
+    expect(marker("balanced-strong")).toMatchObject({ titleStyle: "strong", appearance });
+    for (let zoom = 12; zoom < 19; zoom++) expect(densityOf("balanced-strong", zoom)).toEqual(densityOf("balanced", zoom));
   });
 
   it("한 단계 확대해도 보이던 장소가 간격 때문에 빠지지 않는다", () => {

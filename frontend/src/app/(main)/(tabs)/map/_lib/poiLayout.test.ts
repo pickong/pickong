@@ -51,18 +51,18 @@ describe("layoutPois", () => {
     expect(Object.keys(result(layoutPois([slot(-1, item("out", 500, 100)), ...row], options({ limit: 1 }))))).toEqual(["out", "p0"]);
   });
 
-  it("빽빽해도 아무것도 겹치지 않고, 결과를 넣어 다시 계산하면 같다", () => {
+  it.each(["regular", "strong"] as const)("빽빽해도 아무것도 겹치지 않고, 결과를 넣어 다시 계산하면 같다 (%s)", (titleStyle) => {
     let seed = 7;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let round = 0; round < 60; round++) {
       const slots = Array.from({ length: 80 }, (_, i) =>
         slot(random(), ...Array.from({ length: 3 }, (_, j) => item(`${i}-${j}`, random() * 480 - 40, random() * 480 - 40))));
       const obstacles = Array.from({ length: 8 }, () => moveBox(box(-14, -28, 14, 0), random() * 400, random() * 400));
-      const o = options({ obstacles, spacing: 32 + random() * 40, limit: round % 2 ? 15 : undefined, labelWidth: () => 60 });
+      const o = options({ obstacles, spacing: 32 + random() * 40, limit: round % 2 ? 15 : undefined, labelWidth: () => 60, titleStyle });
       const placed = layoutPois(slots, o);
       const boxes = placed.map(({ item: { position: p }, side }) => ({
         icon: moveBox(SYMBOL_ICON_BOX, p.lng, p.lat),
-        title: side && moveBox(symbolTitleBox(60, side), p.lng, p.lat),
+        title: side && moveBox(symbolTitleBox(60, side, titleStyle), p.lng, p.lat),
       }));
       boxes.forEach((a, i) => {
         expect(obstacles.some((b) => boxesOverlap(a.icon, b) || (a.title && boxesOverlap(a.title, b)))).toBe(false);

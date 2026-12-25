@@ -13,6 +13,12 @@ export type MarkerTone = "primary" | "muted" | "fixed" | "poi" | "cluster" | "pl
 /** symbol 마커의 이름표 위치 (아이콘 기준) */
 export type MarkerTitleSide = "right" | "left" | "top" | "bottom";
 
+/**
+ * symbol 마커 이름표의 글자 모양. 크기 · 굵기 · 외곽선은 naver/markerSize.ts의 SYMBOL_TITLE
+ * regular: 11px 500 · strong: 12px 600과 조금 넓고 부드러운 흰 외곽선
+ */
+export type SymbolTitleStyle = "regular" | "strong";
+
 /** place 마커의 모습. 화면이 정하고, 지도는 그대로 그립니다. */
 export interface MarkerAppearance {
   /**
@@ -20,6 +26,8 @@ export interface MarkerAppearance {
    * 지도 SDK 스타일에 덮이지 않도록 클래스가 아니라 인라인 스타일로 칠합니다.
    */
   colorToken: string;
+  /** symbol 이름표의 글자 색 토큰. 없으면 colorToken */
+  titleColorToken?: string;
   /** 원 안의 흰 아이콘 */
   icon: LucideIcon;
   /** 모양. 기본은 원(circle). square는 둥근 사각형 (예: 여러 장소가 있는 건물) */
@@ -37,6 +45,8 @@ export interface MapMarker {
   alwaysShowTitle?: boolean;
   /** tone이 symbol일 때 이름표를 둘 자리. 없으면 아이콘만 그립니다 */
   titleSide?: MarkerTitleSide;
+  /** tone이 symbol일 때 이름표의 글자 모양. 기본은 regular */
+  titleStyle?: SymbolTitleStyle;
   /** 고르지 않았어도 다른 마커보다 위에 그립니다 (예: 검색에서 고른 장소) */
   onTop?: boolean;
   tone?: MarkerTone;

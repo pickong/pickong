@@ -1,5 +1,5 @@
 import { inBounds, type LatLng, type LatLngBounds } from "@/shared/lib/geo";
-import { mapDegreesPerPixel, SYMBOL_ICON_BOX, symbolTitleBox, type LabelWidth, type MarkerTitleSide, type PixelBox } from "@/shared/map";
+import { mapDegreesPerPixel, SYMBOL_ICON_BOX, symbolTitleBox, type LabelWidth, type MarkerTitleSide, type PixelBox, type SymbolTitleStyle } from "@/shared/map";
 import { mercatorLatitude } from "./savedPinClusters";
 
 /**
@@ -82,6 +82,8 @@ export interface PoiLayoutOptions {
   /** 화면 안에 그릴 최대 개수. 없으면 제한 없음 */
   limit?: number;
   labelWidth: LabelWidth;
+  /** 이름표의 글자 모양. 크기가 달라 차지하는 자리도 다릅니다. 기본은 regular */
+  titleStyle?: SymbolTitleStyle;
   createIndex?: () => BoxIndex;
 }
 
@@ -91,7 +93,7 @@ export interface PoiLayoutOptions {
  * 결과를 previous로 넣어 다시 계산하면 같은 결과가 나옵니다(화면이 결과를 기억했다가 다시 계산하므로 필요한 성질).
  */
 export function layoutPois<T extends PoiItem>(slots: readonly PoiSlot<T>[], options: PoiLayoutOptions): PlacedPoi<T>[] {
-  const { view, bounds, previous, spacing, limit = Infinity, labelWidth, createIndex = boxList } = options;
+  const { view, bounds, previous, spacing, limit = Infinity, labelWidth, titleStyle = "regular", createIndex = boxList } = options;
   const ordered = [...slots].sort((a, b) => a.order - b.order);
 
   const fixed = createIndex();
@@ -123,7 +125,7 @@ export function layoutPois<T extends PoiItem>(slots: readonly PoiSlot<T>[], opti
   const titles = createIndex();
   const sides = new Map<string, MarkerTitleSide>();
   const tryTitle = ({ item, x, y }: (typeof placed)[number], side: MarkerTitleSide) => {
-    const box = moveBox(symbolTitleBox(labelWidth(item.title, "symbol"), side), x, y);
+    const box = moveBox(symbolTitleBox(labelWidth(item.title, titleStyle), side, titleStyle), x, y);
     // 자기 아이콘과는 닿지 않으므로(SYMBOL_TITLE_GAP) 모든 아이콘과 비교합니다. 여백은 다른 이름표 · 고정 마커에만 둡니다.
     if (crossesEdge(box, view) || icons.hits(box) || fixed.hits(box) || titles.hits(grow(box, TITLE_GAP))) return false;
     titles.add(box);

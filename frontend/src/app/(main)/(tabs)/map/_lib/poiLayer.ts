@@ -1,12 +1,12 @@
 import { categoryPin, type MapPlace, type PlaceCandidate, type SystemPinColors } from "@/entities/place";
 import type { LatLng, LatLngBounds } from "@/shared/lib/geo";
-import { mapGridZoom, markerBoxes, planMarkers, SYMBOL_TOUCH_SIZE, type LabelWidth, type MapMarker, type MarkerAppearance, type MarkerTitleSide } from "@/shared/map";
+import { mapGridZoom, markerBoxes, planMarkers, SYMBOL_TOUCH_SIZE, type LabelWidth, type MapMarker, type MarkerAppearance, type MarkerTitleSide, type SymbolTitleStyle } from "@/shared/map";
 import { toBuildingMarker } from "./buildingMarker";
 import type { ComplexBuilding } from "./complexBuildings";
 import { mapControlBoxes } from "./mapControls";
 import { POI } from "./mapSelection";
 import { poiSpacing } from "./poiDensity";
-import type { PoiDesign } from "./poiDesign";
+import { poiTitle, type PoiDesign } from "./poiDesign";
 import { layoutPois, moveBox, pixelView, type BoxIndex, type PlacedPoi, type PoiItem, type PoiSlot } from "./poiLayout";
 import { orderCandidates } from "./representatives";
 import { mapGridCellSize, mercatorLatitude } from "./savedPinClusters";
@@ -35,18 +35,19 @@ function buildingPoi(building: ComplexBuilding, shown: ReadonlySet<string>): Sys
 /** 카테고리 핀 색 토큰과 짝인 차분한 색 (globals.css --color-poi-*). 회원이 고른 핀 색도 같은 계열로 따라갑니다 */
 export const poiColorToken = (pinToken: string) => pinToken.replace("--color-pin-", "--color-poi-");
 
-const appearanceOf = (poi: SystemPoi, colors: SystemPinColors): MarkerAppearance => {
+const appearanceOf = (poi: SystemPoi, colors: SystemPinColors, dark: boolean): MarkerAppearance => {
   const { colorToken, icon } = categoryPin(poi.place.category, colors);
-  return { colorToken: poiColorToken(colorToken), icon };
+  return { colorToken: poiColorToken(colorToken), icon, ...(dark && { titleColorToken: colorToken.replace("--color-pin-", "--color-poi-title-") }) };
 };
 
-export const toPoiMarker = ({ item, side }: PlacedSystemPoi, colors: SystemPinColors): MapMarker => ({
+export const toPoiMarker = ({ item, side }: PlacedSystemPoi, colors: SystemPinColors, title: ReturnType<typeof poiTitle>): MapMarker => ({
   id: item.id,
   position: item.position,
   title: item.title,
   tone: "symbol",
   titleSide: side ?? undefined,
-  appearance: appearanceOf(item, colors),
+  titleStyle: title.style,
+  appearance: appearanceOf(item, colors, title.dark),
 });
 
 /** 자리를 놓는 순서. 격자 칸 번호를 섞은 값이라 화면 한쪽부터 채워지지 않고, 지도를 옮겨도 같습니다. */
@@ -103,6 +104,7 @@ export interface PoiLayerOptions {
   selectedId: string | null;
   previous: ReadonlyMap<string, MarkerTitleSide | null>;
   labelWidth: LabelWidth;
+  titleStyle?: SymbolTitleStyle;
   /** 개수를 줄이는 방식. 기본은 간격만 */
   density: { spacing: number; limit?: number };
   /** 내 위치 점. 늘 가장 위에 그리므로 SYSTEM 이름이 그 밑에 깔리지 않게 합니다 */
@@ -110,13 +112,13 @@ export interface PoiLayerOptions {
   createIndex?: () => BoxIndex;
 }
 
-/** compact(B)는 누르는 영역이 겹치지 않을 만큼만, sparse(C) · balanced(D)는 줌별 간격 */
+/** compact(B)는 누르는 영역이 겹치지 않을 만큼만, sparse(C) · balanced(D-1~3)는 줌별 간격 */
 export const densityOf = (design: Exclude<PoiDesign, "current">, zoom: number) => ({
-  spacing: design === "compact" ? SYMBOL_TOUCH_SIZE : poiSpacing(design, mapGridZoom(zoom)),
+  spacing: design === "compact" ? SYMBOL_TOUCH_SIZE : poiSpacing(design === "sparse" ? "sparse" : "balanced", mapGridZoom(zoom)),
 });
 
 export function layoutPoiLayer(slots: readonly PoiSlot<SystemPoi>[], options: PoiLayerOptions): PlacedSystemPoi[] {
-  const { bounds, zoom, fixed, selectedId, previous, labelWidth, density, userLocation, createIndex } = options;
+  const { bounds, zoom, fixed, selectedId, previous, labelWidth, titleStyle, density, userLocation, createIndex } = options;
   const view = pixelView(bounds, zoom);
   const obstacles = planMarkers(fixed, selectedId).flatMap((plan) => {
     const { x, y } = view.toPixel(plan.marker.position);
@@ -127,7 +129,7 @@ export function layoutPoiLayer(slots: readonly PoiSlot<SystemPoi>[], options: Po
     const { x, y } = view.toPixel(userLocation);
     obstacles.push(moveBox({ left: -10, top: -10, right: 10, bottom: 10 }, x, y));
   }
-  return layoutPois(slots, { view, bounds, obstacles, controls: mapControlBoxes(view), previous, labelWidth, createIndex, ...density });
+  return layoutPois(slots, { view, bounds, obstacles, controls: mapControlBoxes(view), previous, labelWidth, titleStyle, createIndex, ...density });
 }
 
 /** 같은 장소를 같은 자리에 그렸는지 */

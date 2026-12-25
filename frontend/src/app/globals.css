@@ -42,6 +42,17 @@
   --color-poi-indigo: #5a6ea8;
   --color-poi-slate: #677281;
   --color-poi-gray: #6f7680;
+  /* symbol 이름 글자만 한 톤 진하게 (디자인 비교 D-2 · D-3). 아이콘은 위 색 그대로 */
+  --color-poi-title-orange: #99451f;
+  --color-poi-title-brown: #70452d;
+  --color-poi-title-pink: #913d68;
+  --color-poi-title-purple: #60439a;
+  --color-poi-title-magenta: #7c4389;
+  --color-poi-title-teal: #286472;
+  --color-poi-title-green: #37663f;
+  --color-poi-title-indigo: #405493;
+  --color-poi-title-slate: #505d6b;
+  --color-poi-title-gray: #575e68;
 
   /* 저장 핀 팔레트: 회원이 방문 상태별로 고르는 색 (place_category_mapping.md 10.5) */
   --color-saved-pin-lime: #86cb16;

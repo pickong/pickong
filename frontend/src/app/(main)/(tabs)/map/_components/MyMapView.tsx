@@ -53,7 +53,7 @@ import { POI, selectionAfterSave } from "../_lib/mapSelection";
 import { nearbyToShow, systemPlaceView, type PickedPlace } from "../_lib/nearbyToShow";
 import { pickRepresentatives, sameIds } from "../_lib/representatives";
 import { findSavedCluster, layoutSavedPins, toSavedClusterMarker, type SavedPinCluster } from "../_lib/savedPinClusters";
-import { canSwitchPoiDesign, usePoiDesign } from "../_lib/poiDesign";
+import { canSwitchPoiDesign, poiTitle, usePoiDesign } from "../_lib/poiDesign";
 import { densityOf, individualSlots, layoutPoiLayer, previousPlacement, representativeSlots, samePlacement, toPoiMarker, type PlacedSystemPoi } from "../_lib/poiLayer";
 import { ComplexBuildingSheet } from "./ComplexBuildingSheet";
 import { MapDesignSwitch } from "./MapDesignSwitch";
@@ -354,7 +354,7 @@ export const MyMapView = memo(function MyMapView({
       ? representativeSlots(systemCells.filter((cell) => !cell.some((c) => pinnedPoi.has(POI + c.place.id))), gridZoom, { bounds, usable, shown })
       : individualSlots(complex.singles.filter(isSymbol.single), complex.buildings.filter(isSymbol.building), gridZoom, shown);
     return layoutPoiLayer(slots, {
-      bounds, zoom, fixed: pinMarkers, selectedId, previous: previousPlacement(shown, shownPlaced, complex.buildings), labelWidth, density: densityOf(design, zoom), userLocation,
+      bounds, zoom, fixed: pinMarkers, selectedId, previous: previousPlacement(shown, shownPlaced, complex.buildings), labelWidth, titleStyle: poiTitle(design).style, density: densityOf(design, zoom), userLocation,
     });
   }, [design, systemEnabled, bounds, labelWidth, pinIds, nearby.places, isSymbol, category, waiting, shownPlaced, zoom, representative, systemCells, pinnedPoi, shown, complex, pinMarkers, selectedId, userLocation]);
   if (design !== "current" && !systemQuery.isFetching && !waiting) {
@@ -365,8 +365,8 @@ export const MyMapView = memo(function MyMapView({
     }
   }
   const markers = useMemo(
-    () => (placedPois.length ? [...placedPois.map((p) => toPoiMarker(p, pinColors.system)), ...pinMarkers] : pinMarkers),
-    [placedPois, pinMarkers, pinColors.system],
+    () => (placedPois.length ? [...placedPois.map((p) => toPoiMarker(p, pinColors.system, poiTitle(design))), ...pinMarkers] : pinMarkers),
+    [placedPois, pinMarkers, pinColors.system, design],
   );
   /** 지도에 그린 주변 장소와, 그중 SYSTEM 장소인지 */
   const pois = useMemo(() => {

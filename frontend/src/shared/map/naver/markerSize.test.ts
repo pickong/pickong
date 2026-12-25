@@ -47,6 +47,8 @@ describe("markerSize", () => {
     const symbol = box({ tone: "symbol", titleSide: "left" });
     expect(symbol.right).toBeLessThan(0);
     expect(symbol.right - symbol.left).toBe(92);
+    const strong = box({ tone: "symbol", titleSide: "left", titleStyle: "strong" });
+    expect([strong.right - strong.left, strong.bottom - strong.top]).toEqual([107, 16]); // 최대 폭 104 + 좌우 외곽선 1.5씩
     const pin = box({ tone: "primary" });
     expect(pin.right - pin.left).toBe(96);
   });

@@ -14,6 +14,7 @@ import { groupComplexBuildings } from "./complexBuildings";
 import { nearbyToShow, systemPlaceView } from "./nearbyToShow";
 import { mapControlBoxes } from "./mapControls";
 import { poiSpacing } from "./poiDensity";
+import { poiTitle } from "./poiDesign";
 import { individualSlots, layoutPoiLayer, previousPlacement, representativeSlots, toPoiMarker, type PlacedSystemPoi, type SystemPoi } from "./poiLayer";
 import { boxesOverlap, boxList, crossesEdge, moveBox, type BoxIndex, type PoiSlot } from "./poiLayout";
 import { pickRepresentatives } from "./representatives";
@@ -314,7 +315,7 @@ const BASE_AREA = 480 * 594;
 /** 글자 폭 어림: 한글 0.92em, 그 밖은 0.56em (Noto Sans KR). 실제 화면은 글꼴로 잽니다(useLabelWidth) */
 const labelWidth: LabelWidth = (text, kind) => {
   const em = [...text].reduce((w, c) => w + (/[ㄱ-힣]/.test(c) ? 0.92 : 0.56), 0);
-  return kind === "symbol" ? Math.ceil(em * 11) : Math.ceil(em * 10) + 8;
+  return kind === "title" ? Math.ceil(em * 10) + 8 : Math.ceil(em * (kind === "strong" ? 12 : 11));
 };
 
 /** 화면을 64px 칸으로 나눠 가까운 상자만 비교 (boxList와 속도 비교용) */
@@ -392,7 +393,7 @@ async function drawDesign(view: View, saved: SavedPlace[], design: Design, befor
   const { placed, ms } = run(boxList);
   const grid = run(gridIndex);
   if (JSON.stringify(grid.placed) !== JSON.stringify(placed)) throw new Error("두 충돌 검사 결과가 달라요.");
-  return { view, pins: savedMarkers, markers: [...placed.map((p) => toPoiMarker(p, DEFAULT_SYSTEM_PIN_COLORS)), ...pins], placed, systemIds: new Set(placed.map((p) => p.item.id)), inBuilding, ms, msGrid: grid.ms, slots: slots.length };
+  return { view, pins: savedMarkers, markers: [...placed.map((p) => toPoiMarker(p, DEFAULT_SYSTEM_PIN_COLORS, poiTitle("balanced"))), ...pins], placed, systemIds: new Set(placed.map((p) => p.item.id)), inBuilding, ms, msGrid: grid.ms, slots: slots.length };
 }
 
 /** 아이콘과 이름표가 실제로 차지하는 사각형으로 잰 겹침 · 잘림 · 점유 */

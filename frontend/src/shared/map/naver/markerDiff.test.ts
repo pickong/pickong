@@ -61,6 +61,7 @@ describe("planMarkers", () => {
   it("이름표 자리가 바뀐 작은 아이콘만 다시 그린다", () => {
     const symbol = (id: string, titleSide: MapMarker["titleSide"]): MapMarker => ({ ...place(id), tone: "symbol", titleSide });
     const before = planMarkers([symbol("a", "right"), symbol("b", "right")], null);
+    expect(diff(before, planMarkers([symbol("a", "right"), { ...symbol("b", "right"), titleStyle: "strong" }], null))).toEqual({ remove: ["b"], add: ["b"] });
     expect(diff(before, planMarkers([symbol("a", "right"), symbol("b", "left")], null))).toEqual({ remove: ["b"], add: ["b"] });
   });
 

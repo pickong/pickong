@@ -3,7 +3,7 @@
 import { Minus, Plus, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/shared/lib/cn";
-import type { LatLng, LatLngBounds, MapMarker, MarkerTitleSide } from "../types";
+import type { LatLng, LatLngBounds, MapMarker, MarkerTitleSide, SymbolTitleStyle } from "../types";
 import { naverMapGlOptions, shouldUseNaverGl } from "./config";
 import { clampNaverZoom, fromNaverBounds, metersPerPixelToZoom, toNaverBounds, toNaverLatLng } from "./convert";
 import { loadNaverSdk } from "./loadNaverSdk";
@@ -14,11 +14,9 @@ import {
   markerIconBox,
   pinDiameter,
   placeDiameter,
-  SYMBOL_FONT_SIZE,
   SYMBOL_ICON_SIZE,
+  SYMBOL_TITLE,
   SYMBOL_TITLE_GAP,
-  SYMBOL_TITLE_HEIGHT,
-  SYMBOL_TITLE_MAX_WIDTH,
   SYMBOL_TOUCH_SIZE,
   TITLE_GAP,
   TITLE_MAX_WIDTH,
@@ -587,7 +585,9 @@ function createMarkerElement(
   const { primary, primaryDeep, onPrimary, ink, inkFaint } = colors;
   if (m.tone === "symbol") {
     const key = markerIconKey(m);
-    return symbolElement(m, showTitle, m.appearance ? colorOf(m.appearance.colorToken) : inkFaint, key ? iconFor(key) : null);
+    const color = m.appearance ? colorOf(m.appearance.colorToken) : inkFaint;
+    const titleColor = m.appearance?.titleColorToken ? colorOf(m.appearance.titleColorToken) : color;
+    return symbolElement(m, showTitle, color, titleColor, key ? iconFor(key) : null);
   }
   const wrap = document.createElement("div");
   // 폭을 아이콘 지름으로 고정하고 이름표는 좌우로 똑같이 넘치게 둡니다. 이름 길이에 따라 폭이 달라지면 기준점(markerIconBox)이 어긋납니다.
@@ -700,13 +700,15 @@ const SYMBOL_TITLE_POSITION: Record<MarkerTitleSide, string> = {
   bottom: `top:${SYMBOL_TITLE_OFFSET};left:50%;transform:translateX(-50%);`,
 };
 /** 배경 상자 없이도 도로 · 건물 위에서 읽히도록 글자 둘레에 두르는 얇은 흰 선 */
-const SYMBOL_HALO = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
-  .map(([x, y]) => `${x}px ${y}px 0 #fff`)
-  .concat("0 0 3px #fff")
-  .join(",");
+const HALO_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const SYMBOL_HALO: Record<SymbolTitleStyle, string> = {
+  regular: [...HALO_DIRECTIONS.map(([x, y]) => `${x}px ${y}px 0 #fff`), "0 0 3px #fff"].join(","),
+  // 1px 선을 0.5px 흐려 약 1.5px에서 부드럽게 끝납니다
+  strong: [...HALO_DIRECTIONS.map(([x, y]) => `${x}px ${y}px 0.5px #fff`), "0 0 2px #fff"].join(","),
+};
 
 /** 배경 지도에 섞이는 작은 아이콘과 이름. 보이는 아이콘보다 넓은 투명한 영역까지 누를 수 있습니다. */
-function symbolElement(m: MapMarker, showTitle: boolean, color: string, icon: SVGElement | null): HTMLElement {
+function symbolElement(m: MapMarker, showTitle: boolean, color: string, titleColor: string, icon: SVGElement | null): HTMLElement {
   const wrap = document.createElement("div");
   wrap.style.cssText = `position:relative;width:${SYMBOL_TOUCH_SIZE}px;height:${SYMBOL_TOUCH_SIZE}px;display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;color:${color};`;
   if (icon) {
@@ -722,9 +724,12 @@ function symbolElement(m: MapMarker, showTitle: boolean, color: string, icon: SV
     wrap.append(halo, icon);
   }
   if (m.title && m.titleSide && showTitle) {
+    const style = m.titleStyle ?? "regular";
+    const { fontSize, weight, maxWidth, height } = SYMBOL_TITLE[style];
     const title = document.createElement("span");
     title.textContent = m.title;
-    title.style.cssText = `position:absolute;${SYMBOL_TITLE_POSITION[m.titleSide]}box-sizing:content-box;max-width:${SYMBOL_TITLE_MAX_WIDTH}px;padding:0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:${SYMBOL_FONT_SIZE}px;font-weight:500;line-height:${SYMBOL_TITLE_HEIGHT}px;text-shadow:${SYMBOL_HALO};`;
+    title.style.cssText = `position:absolute;${SYMBOL_TITLE_POSITION[m.titleSide]}box-sizing:content-box;max-width:${maxWidth}px;padding:0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${titleColor};font-size:${fontSize}px;font-weight:${weight};line-height:${height}px;text-shadow:${SYMBOL_HALO[style]};`;
+    if (style === "strong") title.style.fontFamily = "var(--font-map-label), var(--font-sans)";
     wrap.appendChild(title);
   }
   return wrap;
