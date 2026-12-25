@@ -60,12 +60,18 @@ public class PlaceMapQueryAdapter implements PlaceMapQueryPort {
             + GROUP_COLUMNS + " GROUP BY floor(lng / ?), floor(degrees(ln(tan(radians(45 + lat / 2)))) / ?)) "
             + SELECT_GROUPS;
 
-    /** 칸 번호로 한 번 더 걸러, 넉넉하게 읽은 옆 칸의 장소가 따로 묶이지 않게 합니다. */
+    /**
+     * 칸 번호로 한 번 더 걸러, 넉넉하게 읽은 옆 칸의 장소가 따로 묶이지 않게 합니다.
+     * 평균은 더하는 순서(읽는 순서)에 따라 마지막 자리가 달라져, 같은 묶음도 화면이 위치가 바뀐 것으로 보고 다시 그립니다.
+     * 그래서 묶음 위치는 소수 일곱째 자리(약 1cm)로 맞춥니다. 혼자 있는 장소는 원래 좌표 그대로입니다.
+     */
     private static final String BY_CELLS = "WITH spots AS (" + SPOTS + """
             ), cells AS (
             SELECT *, floor(lng / ?) AS x, floor(degrees(ln(tan(radians(45 + lat / 2)))) / ?) AS y FROM spots
             ), groups AS (
             """ + GROUP_COLUMNS.replace("FROM spots", "FROM cells")
+                    .replace("avg(lng)", "CASE count(*) WHEN 1 THEN min(lng) ELSE round(avg(lng)::numeric, 7) END")
+                    .replace("avg(lat)", "CASE count(*) WHEN 1 THEN min(lat) ELSE round(avg(lat)::numeric, 7) END")
             + " WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ? GROUP BY x, y) " + SELECT_GROUPS;
 
     private static final String LIST = """

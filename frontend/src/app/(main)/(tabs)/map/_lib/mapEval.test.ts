@@ -205,6 +205,18 @@ function keptRatio(before: Drawn, after: Drawn): number | null {
   return kept.length / common.length;
 }
 
+/**
+ * 두 화면에 모두 보이는 자리의 마커 중 다시 그리지 않는 비율. 지도는 id · 좌표 · 모습이 완전히 같은 마커만 그대로 둡니다(markerDiff).
+ * keptRatio와 달리 눈에 안 보이는 좌표 끝자리 차이도 다시 그린 것으로 셉니다.
+ */
+function reusedRatio(before: Drawn, after: Drawn): number | null {
+  const common = before.markers.filter((m) => isOnScreen(m.position, before.view) && isOnScreen(m.position, after.view));
+  if (common.length === 0) return null;
+  const key = (m: MapMarker) => JSON.stringify([m.id, m.position.lat, m.position.lng, m.tone, m.label, m.title]);
+  const next = new Set(after.markers.map(key));
+  return common.filter((m) => next.has(key(m))).length / common.length;
+}
+
 /** 칸마다 SYSTEM 장소 수 */
 function countsByCell({ places, clusters }: PlacesInBounds, cell: number): Map<string, number> {
   const counts = new Map<string, number>();
@@ -243,6 +255,7 @@ interface ViewRow {
   systemSingles: number;
   overlap: number | null;
   keptOnPan: number | null;
+  reusedOnPan: number | null;
   keptOnZoomIn: number | null;
   duplicatePlaces: number;
   savedCountedAgain: number;
@@ -326,6 +339,7 @@ describe.skipIf(!BASE_URL)("지도 조회 측정", () => {
             systemSingles: now.system.places.length,
             overlap: round(overlapRatio(now)),
             keptOnPan: round(mean([keptRatio(now, right), keptRatio(now, down)].filter((k) => k !== null))),
+            reusedOnPan: round(mean([reusedRatio(now, right), reusedRatio(now, down)].filter((k) => k !== null))),
             keptOnZoomIn: round(keptRatio(now, deeper)),
             duplicatePlaces: now.duplicates,
             savedCountedAgain,
@@ -353,6 +367,7 @@ describe.skipIf(!BASE_URL)("지도 조회 측정", () => {
         markersDrawn: round(mean(of.map((r) => r.markersDrawn)), 1),
         overlap: round(mean(of.map((r) => r.overlap ?? 0))),
         keptOnPan: round(mean(present(of.map((r) => r.keptOnPan)))),
+        reusedOnPan: round(mean(present(of.map((r) => r.reusedOnPan)))),
         keptOnZoomIn: round(mean(present(of.map((r) => r.keptOnZoomIn)))),
         duplicatePlaces: sum(of.map((r) => r.duplicatePlaces)),
         savedCountedAgain: zoom < 17 ? sum(of.map((r) => r.savedCountedAgain)) : 0,

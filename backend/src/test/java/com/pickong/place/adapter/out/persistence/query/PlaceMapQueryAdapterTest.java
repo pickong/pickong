@@ -172,6 +172,27 @@ class PlaceMapQueryAdapterTest {
     }
 
     @Test
+    @DisplayName("칸으로 묶은 위치는 소수 일곱째 자리로 맞추고, 혼자 있는 장소의 좌표는 그대로 둔다")
+    void groupByCellsRoundsClusterPosition() {
+        insert("가", 130.0101, 35.0111, "CAFE");
+        insert("나", 130.0102, 35.0111, "CAFE");
+        insert("다", 130.0102, 35.0112, "CAFE");
+        insert("혼자", 130.0201234567891, 35.0111234567891, "CAFE");
+        PlaceMapQuery query = new PlaceMapQuery(130.005, 35.005, 130.025, 35.012, null, true, null, 12);
+
+        List<PlaceMapGroup> groups = port.groupByCells(query, covering(query, 0x1p-6));
+
+        assertThat(groups).filteredOn(g -> g.single() == null).singleElement().satisfies(g -> {
+            assertThat(g.cluster().longitude()).isEqualTo(130.0101667);
+            assertThat(g.cluster().latitude()).isEqualTo(35.0111333);
+        });
+        assertThat(groups).filteredOn(g -> g.single() != null).singleElement().satisfies(g -> {
+            assertThat(g.single().longitude()).isEqualTo(130.0201234567891);
+            assertThat(g.single().latitude()).isEqualTo(35.0111234567891);
+        });
+    }
+
+    @Test
     @DisplayName("칸으로 묶어도 비공개 · 삭제된 장소, 다른 카테고리 · 출처, 회원이 저장한 장소는 세지 않는다")
     void groupByCellsFilters() {
         insert("보임", 130.010, 35.011, "CAFE");
