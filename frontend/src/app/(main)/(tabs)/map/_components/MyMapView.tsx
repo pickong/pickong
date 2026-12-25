@@ -26,7 +26,7 @@ import { CollectionAddSheet, PlaceSaveToggle, SavePlaceButton, SavePlaceSheet } 
 import { routes } from "@/shared/config/routes";
 import { cn } from "@/shared/lib/cn";
 import { getCurrentPosition, type LatLng, type LatLngBounds } from "@/shared/lib/geo";
-import { mapGridZoom, MapView, type MapMarker } from "@/shared/map";
+import { mapGridZoom, MapView, useLabelWidth, type MapMarker } from "@/shared/map";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button, ButtonLink } from "@/shared/ui/Button";
 import { Badge, Skeleton, Thumb } from "@/shared/ui/display";
@@ -50,9 +50,10 @@ import { findBuilding, markerToHighlight, toBuildingMarker } from "../_lib/build
 import { buildingOf, COMPLEX_BUILDING_LABEL, groupComplexBuildings, type ComplexBuilding } from "../_lib/complexBuildings";
 import { layerLoadErrorMessage, mapLayers, type MapScope } from "../_lib/mapScope";
 import { POI, selectionAfterSave } from "../_lib/mapSelection";
-import { nearbyToShow, systemPlaceView, type PickedPlace } from "../_lib/nearbyToShow";
-import { pickRepresentatives, sameIds } from "../_lib/representatives";
+import { keepsPicked, nearbyToShow, systemPlaceView, type PickedPlace } from "../_lib/nearbyToShow";
+import { sameIds } from "../_lib/representatives";
 import { findSavedCluster, layoutSavedPins, toSavedClusterMarker, type SavedPinCluster } from "../_lib/savedPinClusters";
+import { individualSlots, layoutPoiLayer, previousPlacement, representativeSlots, samePlacement, toPoiMarker, type PlacedSystemPoi } from "../_lib/poiLayer";
 import { ComplexBuildingSheet } from "./ComplexBuildingSheet";
 import { PinColorSheet } from "./PinColorSheet";
 import { SavedClusterSheet } from "./SavedClusterSheet";
@@ -64,6 +65,7 @@ const FEED_PLACE_PIN = { colorToken: "--color-ink-sub", icon: Images } as const;
 const LEGEND_CATEGORIES: PlaceCategory[] = ["RESTAURANT", "CAFE", "SHOP"];
 
 const NOTHING_SHOWN: ReadonlySet<string> = new Set();
+const NOTHING_PLACED: readonly PlacedSystemPoi[] = [];
 
 type FocusRequest = { key: string; position: LatLng; keepZoom?: boolean; bounds?: LatLngBounds } | null;
 
@@ -147,6 +149,7 @@ export const MyMapView = memo(function MyMapView({
   const feedPlaces = feedQuery.data;
   const feedInBounds = useMemo(() => feedPlaces.map((fp) => fp.place), [feedPlaces]);
   const { representative, cells: systemCells } = systemQuery.data;
+  const labelWidth = useLabelWidth();
 
   /**
    * 칸마다 그릴 SYSTEM 장소. 이미 보이던 곳을 되도록 그대로 두려고 앞 화면에서 그린 장소를 기억합니다(representatives.ts).
@@ -154,33 +157,22 @@ export const MyMapView = memo(function MyMapView({
    * 저장 · 저장 취소 · 게시물 장소 변경은 그 장소가 든 칸만 다시 고르면 되므로 비우지 않습니다.
    */
   const representativeKey = JSON.stringify([category, scope, focus?.id ?? null]);
-  const [remembered, setRemembered] = useState({ key: representativeKey, ids: NOTHING_SHOWN });
+  const [remembered, setRemembered] = useState({ key: representativeKey, ids: NOTHING_SHOWN, placed: NOTHING_PLACED });
   const shown = remembered.key === representativeKey ? remembered.ids : NOTHING_SHOWN;
-  const { systemPlaces, drawnIds } = useMemo(() => {
-    // 저장 · 게시물 핀으로 그리는 장소
-    const pinIds = new Set([...savedPlaceIds, ...feedInBounds.map((p) => p.id)]);
-    const systemPlaces = bounds
-      ? pickRepresentatives(systemCells, {
-          bounds,
-          usable: (p) => !pinIds.has(p.id) && (category === "ALL" || p.category === category),
-          shown,
-        })
-      : [];
-    return { systemPlaces, drawnIds: new Set([...pinIds, ...systemPlaces.map((p) => p.id)]) };
-  }, [systemCells, bounds, feedInBounds, savedPlaceIds, category, shown]);
-  // 불러오는 동안에는 기억을 바꾸지 않습니다. 이전 카테고리의 결과로 고른 장소가 계속 남거나, 저장을 취소한 장소가 후보로 돌아오기 전에 잊히지 않게 합니다.
-  if (!systemQuery.isFetching && (remembered.key !== representativeKey || !sameIds(shown, drawnIds))) {
-    setRemembered({ key: representativeKey, ids: drawnIds });
-  }
-  /** 장소를 가져온 쿼리의 조회 결과 버전 */
-  const versionOf = (system: boolean) => (system ? systemQuery.dataUpdatedAt : feedQuery.dataUpdatedAt);
-  /**
-   * 고른 장소를 계속 그릴지. 공개 지도 장소는 그 장소를 가져온 쿼리가 다시 불러오면 버립니다(새 목록에 있으면 거기서 그려짐).
-   * 축소해 SYSTEM 쿼리가 꺼진 동안에는 비교할 새 목록이 없으므로 고른 SYSTEM 장소를 그대로 둡니다.
-   */
-  const pickedFresh = !!picked && (!isPublicMapPlace(picked.place)
-    || (picked.system && !systemEnabled)
-    || picked.version === versionOf(picked.system));
+  const shownPlaced = remembered.key === representativeKey ? remembered.placed : NOTHING_PLACED;
+  // 저장 · 게시물 핀으로 그리는 장소
+  const pinIds = useMemo(() => new Set([...savedPlaceIds, ...feedInBounds.map((p) => p.id)]), [savedPlaceIds, feedInBounds]);
+  // 줌 17 이상은 받은 장소 전부. 대표(12~16)는 아래 placedPois에서 칸마다 고르므로, 여기서는 고른 장소만 남깁니다
+  const systemPlaces = useMemo(() => {
+    const places = systemCells.flat().map((c) => c.place);
+    return representative
+      ? places.filter((p) => POI + p.id === selectedId)
+      : places.filter((p) => !pinIds.has(p.id) && (category === "ALL" || p.category === category));
+  }, [systemCells, pinIds, category, representative, selectedId]);
+  /** 장소를 가져온 쿼리와, 그 조회 결과 버전 */
+  const queryOf = (system: boolean) => (system ? systemQuery : feedQuery);
+  const versionOf = (system: boolean) => queryOf(system).dataUpdatedAt;
+  const pickedFresh = !!picked && keepsPicked(picked.place, picked.version, queryOf(picked.system));
   const pickedPoi = useMemo<PickedPlace | null>(
     () => (picked && pickedFresh ? { place: picked.place, system: picked.system } : null),
     [picked, pickedFresh],
@@ -275,29 +267,39 @@ export const MyMapView = memo(function MyMapView({
       }),
     [feedInBounds, systemPlaces, scope, savedPlaceIds, category, pickedPoi, focus],
   );
-  const pois = nearby.places;
   // 주소와 좌표가 모두 같은 장소들은 복합 건물 하나로 그립니다 (확대해도 나뉘지 않으므로)
   // 줌 12~16의 대표 장소는 개수 배지 없이 그 장소로만 그립니다. 게시물 장소끼리는 그대로 묶습니다
   const complex = useMemo(
-    () => groupComplexBuildings(pois, representative ? nearby.systemIds : undefined),
-    [pois, representative, nearby.systemIds],
+    () => groupComplexBuildings(nearby.places, representative ? nearby.systemIds : undefined),
+    [nearby, representative],
   );
 
   // 찜콩한 핀도 SYSTEM 핀과 같은 기준으로 묶고, 화면 밖 핀은 그리지 않습니다(#437). 선택한 핀은 묶지 않습니다.
   const keepSavedIds = useMemo(() => new Set(selectedId && !selectedId.startsWith(POI) ? [selectedId] : []), [selectedId]);
   const savedLayout = useMemo(() => layoutSavedPins(saved, bounds, zoom, keepSavedIds), [saved, bounds, zoom, keepSavedIds]);
 
+  /** 카테고리 원 · 저장 핀 · 묶음 · 게시물 · 건물 마커. 고른 곳이 아닌 SYSTEM 장소는 작은 아이콘(placedPois)으로 그리므로 뺍니다 */
+  const pinnedPoi = useMemo(() => new Set([selectedId, pickedPoi && POI + pickedPoi.place.id, focus && POI + focus.id]), [selectedId, pickedPoi, focus]);
+  const isSymbol = useMemo(() => {
+    const single = (p: MapPlace) => nearby.systemIds.has(p.id) && !pinnedPoi.has(POI + p.id);
+    return { single, building: (b: ComplexBuilding) => b.places.every(single) };
+  }, [nearby.systemIds, pinnedPoi]);
+
   // 렌더링마다 배열이 새로 생기면 지도가 매번 모든 마커를 비교하므로, 내용이 바뀔 때만 만듭니다.
-  const markers = useMemo<MapMarker[]>(
+  const pinMarkers = useMemo<MapMarker[]>(
     () => [
-      // SYSTEM 장소는 카테고리 색 · 아이콘 원(대표 장소는 이름표도), 게시물 장소는 사진 아이콘 원 (#300)
-      ...complex.singles.map((p): MapMarker =>
-        nearby.systemIds.has(p.id)
-          ? { id: POI + p.id, position: p.location, title: p.name, tone: "place", appearance: categoryPin(p.category, pinColors.system), alwaysShowTitle: representative }
-          : { id: POI + p.id, position: p.location, title: p.name, tone: "place", appearance: FEED_PLACE_PIN },
-      ),
+      // 고른 SYSTEM 장소는 카테고리 색 · 아이콘 원, 게시물 장소는 사진 아이콘 원 (#300)
+      ...complex.singles.filter((p) => !isSymbol.single(p)).map((p): MapMarker => ({
+        id: POI + p.id,
+        position: p.location,
+        title: p.name,
+        tone: "place",
+        appearance: nearby.systemIds.has(p.id) ? categoryPin(p.category, pinColors.system) : FEED_PLACE_PIN,
+        // 검색에서 고른 장소는 다른 곳을 골라도 저장 핀에 가리지 않게 합니다
+        onTop: p.id === focus?.id,
+      })),
       // 복합 건물: 둥근 사각형 + 건물 아이콘, 배지는 장소 수
-      ...complex.buildings.map(toBuildingMarker),
+      ...complex.buildings.filter((b) => !isSymbol.building(b)).map(toBuildingMarker),
       // 저장 장소 묶음은 저장 핀(가고 싶은 곳) 색 숫자 원
       ...savedLayout.clusters.map((c) => toSavedClusterMarker(c, savedPinSwatch(pinColors.saved, "WANT_TO_GO"))),
       // 저장 핀은 회원이 방문 상태별로 고른 색 (핀 색상 설정), 안에는 장소 카테고리 아이콘(기타는 빈 원)
@@ -310,8 +312,47 @@ export const MyMapView = memo(function MyMapView({
         pinColor: savedPinSwatch(pinColors.saved, s.visitStatus),
       })),
     ],
-    [nearby.systemIds, representative, complex, savedLayout, pinColors],
+    [nearby.systemIds, complex, savedLayout, pinColors, isSymbol, focus],
   );
+
+  /**
+   * 작은 아이콘으로 그릴 SYSTEM 장소와 이름표 자리(poiLayer.ts).
+   * 새 범위의 장소를 받는 동안에는 이전 자리를 그대로 두어, 한 번 옮길 때 마커를 두 번 고쳐 그리지 않습니다.
+   * 화면이 넓어 조회하지 않는 범위는 기다리는 중이 아니므로(두 조회의 isPlaceholderData가 false) 이전 자리를 비웁니다.
+   */
+  const waiting = systemQuery.isPlaceholderData || feedQuery.isPlaceholderData;
+  const placedPois = useMemo(() => {
+    if (!systemEnabled || !bounds || !labelWidth) return NOTHING_PLACED;
+    const drawnAsPin = new Set([...pinIds, ...nearby.places.filter((p) => !isSymbol.single(p)).map((p) => p.id)]);
+    const usable = (p: MapPlace) => !drawnAsPin.has(p.id) && (category === "ALL" || p.category === category);
+    if (waiting) return shownPlaced.filter(({ item }) => usable(item.place));
+    const gridZoom = mapGridZoom(zoom);
+    const slots = representative
+      // 고른 장소가 든 칸은 그 장소가 이미 대표입니다
+      ? representativeSlots(systemCells.filter((cell) => !cell.some((c) => pinnedPoi.has(POI + c.place.id))), gridZoom, { bounds, usable, shown })
+      : individualSlots(complex.singles.filter(isSymbol.single), complex.buildings.filter(isSymbol.building), gridZoom, shown);
+    return layoutPoiLayer(slots, {
+      bounds, zoom, fixed: pinMarkers, selectedId, previous: previousPlacement(shown, shownPlaced, complex.buildings), labelWidth, userLocation,
+    });
+  }, [systemEnabled, bounds, labelWidth, pinIds, nearby.places, isSymbol, category, waiting, shownPlaced, zoom, representative, systemCells, pinnedPoi, shown, complex, pinMarkers, selectedId, userLocation]);
+  // 불러오는 동안에는 기억을 바꾸지 않습니다. 이전 카테고리의 결과로 고른 장소가 계속 남거나, 저장을 취소한 장소가 후보로 돌아오기 전에 잊히지 않게 합니다.
+  if (!systemQuery.isFetching && !waiting) {
+    // 핀으로 그린 장소도 기억해, 선택을 풀거나 저장을 취소하면 그 장소가 먼저 돌아오게 합니다
+    const ids = new Set([...pinIds, ...nearby.places.filter((p) => !isSymbol.single(p)).map((p) => p.id), ...placedPois.map(({ item }) => item.place.id)]);
+    if (remembered.key !== representativeKey || !sameIds(shown, ids) || !samePlacement(shownPlaced, placedPois)) {
+      setRemembered({ key: representativeKey, ids, placed: placedPois });
+    }
+  }
+  const markers = useMemo(
+    () => (placedPois.length ? [...placedPois.map((p) => toPoiMarker(p, pinColors.system)), ...pinMarkers] : pinMarkers),
+    [placedPois, pinMarkers, pinColors.system],
+  );
+  /** 지도에 그린 주변 장소와, 그중 SYSTEM 장소인지 */
+  const pois = useMemo(() => {
+    const known = new Set(nearby.places.map((p) => p.id));
+    return [...nearby.places, ...placedPois.map(({ item }) => item.place).filter((p) => !known.has(p.id))];
+  }, [nearby.places, placedPois]);
+  const isSystem = (id: string) => nearby.systemIds.has(id) || placedPois.some(({ item }) => item.place.id === id);
 
   // 공개 장소를 찜콩하면 공개 핀에서 빠지고 내 찜콩 핀이 되므로, 선택도 내 찜콩 장소로 옮겨 카드를 닫지 않습니다 (#548)
   const movedSelection = selectionAfterSave(selectedId, saved);
@@ -354,7 +395,7 @@ export const MyMapView = memo(function MyMapView({
     setSelectedId(id);
     setExpanded(false);
     const poi = pois.find((p) => POI + p.id === id) ?? null;
-    setPicked(poi ? { place: poi, system: nearby.systemIds.has(poi.id), version: versionOf(nearby.systemIds.has(poi.id)) } : null);
+    setPicked(poi ? { place: poi, system: isSystem(poi.id), version: versionOf(isSystem(poi.id)) } : null);
     const place = poi ?? saved.find((s) => s.id === id)?.place;
     if (place) setMapFocus({ key: `tap:${id}:${Date.now()}`, position: place.location, keepZoom: true });
   };

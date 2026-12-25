@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LatLng, LatLngBounds } from "@/shared/lib/geo";
-import { clusterZoomParam, isPlaceBoundsQueryAllowed, placeBoundsCacheKey, quantizePlaceBounds } from "../boundsQuery";
+import { boundsQueryView, clusterZoomParam, isPlaceBoundsQueryAllowed, placeBoundsCacheKey, quantizePlaceBounds } from "../boundsQuery";
 import { FILTER_CATEGORIES } from "../categories";
 import { DEFAULT_PIN_COLORS } from "../pinColors";
 import { addressSearchKeyword } from "../addressQuery";
@@ -92,7 +92,7 @@ export function usePlacesInBounds(
     enabled: !!quantized,
   });
   // 광역·미준비 구간에서는 이전 동네 핀을 그대로 두지 않습니다.
-  return { ...result, data: (quantized && result.data) || NO_PLACES };
+  return boundsQueryView(result, !!quantized, NO_PLACES);
 }
 
 /**
@@ -120,7 +120,7 @@ export function useSystemPlaces(
     },
     enabled: !!quantized,
   });
-  return { ...result, data: (quantized && result.data) || NO_SYSTEM_PLACES };
+  return boundsQueryView(result, !!quantized, NO_SYSTEM_PLACES);
 }
 
 /** 한 묶음에 든 장소 목록. 묶음을 열었을 때만 조회합니다. */

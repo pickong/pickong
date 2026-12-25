@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MapPlace, PlaceCandidate } from "@/entities/place";
-import { pickRepresentatives, sameIds, type RepresentativeOptions } from "./representatives";
+import { orderCandidates, sameIds, type RepresentativeOptions } from "./representatives";
 
 const bounds = { west: 127, south: 37, east: 127.1, north: 37.1 };
 const candidate = (id: string, { lng = 127.05, tier = 1 } = {}): PlaceCandidate => ({
@@ -9,10 +9,13 @@ const candidate = (id: string, { lng = 127.05, tier = 1 } = {}): PlaceCandidate 
 });
 const OUTSIDE = { lng: 127.2 };
 
+/** 칸마다 첫 번째 장소. 겹치지 않으면 화면에 그리는 곳입니다 */
+const first = (cells: PlaceCandidate[][], options: Partial<RepresentativeOptions> = {}) =>
+  cells.flatMap((cell) => orderCandidates(cell, { bounds, usable: () => true, shown: new Set(), ...options }).slice(0, 1));
 const pick = (cells: PlaceCandidate[][], options: Partial<RepresentativeOptions> = {}) =>
-  pickRepresentatives(cells, { bounds, usable: () => true, shown: new Set(), ...options }).map((p) => p.id);
+  first(cells, options).map((p) => p.id);
 
-describe("pickRepresentatives", () => {
+describe("orderCandidates", () => {
   it("칸마다 순서가 가장 앞선 화면 안 후보를 고른다", () => {
     expect(pick([[candidate("a"), candidate("b")], [candidate("c", OUTSIDE), candidate("d")]])).toEqual(["a", "d"]);
   });
@@ -56,9 +59,8 @@ describe("pickRepresentatives", () => {
 
   it("고른 결과를 기억해 다시 골라도 같다", () => {
     const cells = [[candidate("a", OUTSIDE), candidate("b"), candidate("c")], [candidate("d"), candidate("e")]];
-    const first = pickRepresentatives(cells, { bounds, usable: () => true, shown: new Set(["c"]) });
-    const again = pickRepresentatives(cells, { bounds, usable: () => true, shown: new Set(first.map((p) => p.id)) });
-    expect(again).toEqual(first);
+    const before = first(cells, { shown: new Set(["c"]) });
+    expect(first(cells, { shown: new Set(before.map((p) => p.id)) })).toEqual(before);
   });
 });
 

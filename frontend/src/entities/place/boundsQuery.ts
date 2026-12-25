@@ -63,3 +63,16 @@ const MAX_CLUSTER_ZOOM = 21;
 /** 요청에 붙일 줌. 받는 범위를 벗어나면 400이므로 보내지 않고, 서버가 조회 범위로 칸 크기를 정하게 합니다. */
 export const clusterZoomParam = (zoom: number | undefined): number | undefined =>
   zoom !== undefined && zoom >= MIN_CLUSTER_ZOOM && zoom <= MAX_CLUSTER_ZOOM ? zoom : undefined;
+
+/**
+ * 지도 조회 결과를 화면에 넘길 모습으로 바꿉니다.
+ * keepPreviousData를 쓰면 조회를 끈 동안에도(화면이 너무 넓음 · 표시 범위에서 뺀 층) 이전 결과와 isPlaceholderData: true가 남습니다.
+ * 그대로 넘기면 화면이 오지 않을 결과를 계속 기다리므로, 끈 동안에는 빈 결과이고 기다리는 중도 아닌 것으로 바꿉니다.
+ * @param queried 이 범위를 조회하는지 (useQuery의 enabled와 같은 값)
+ */
+export const boundsQueryView = <T, R extends { data: T | undefined; isPlaceholderData: boolean }>(result: R, queried: boolean, empty: T) => ({
+  ...result,
+  data: (queried ? result.data : undefined) ?? empty,
+  /** 새 범위의 결과를 기다리며 이전 결과를 보여 주는 중 */
+  isPlaceholderData: queried && result.isPlaceholderData,
+});

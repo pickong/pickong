@@ -1,4 +1,4 @@
-import type { MapPlace, Place, PlaceCategory } from "@/entities/place";
+import { isPublicMapPlace, type MapPlace, type Place, type PlaceCategory } from "@/entities/place";
 
 export interface NearbyOptions {
   /** 지도 표시 범위가 ‘내 장소만’(#300): 게시물 · SYSTEM 장소를 그리지 않습니다. 검색에서 고른 장소(focus)만 예외입니다. */
@@ -17,6 +17,14 @@ export interface PickedPlace {
   place: MapPlace;
   system: boolean;
 }
+
+/**
+ * 고른 주변 장소를 계속 그릴지. 공개 지도 장소는 그 장소를 가져온 조회가 다시 불러오면 버립니다(새 목록에 있으면 거기서 그려짐).
+ * 축소하거나 화면이 넓어 조회하지 않는 동안(isEnabled: false)에는 비교할 새 목록이 없으므로 그대로 둡니다.
+ * @param version 고를 때 그 조회의 dataUpdatedAt
+ */
+export const keepsPicked = (place: MapPlace, version: number, query: { isEnabled: boolean; dataUpdatedAt: number }) =>
+  !isPublicMapPlace(place) || !query.isEnabled || version === query.dataUpdatedAt;
 
 /** 그릴 주변 장소와, 그중 카테고리 핀으로 그릴 SYSTEM 장소 id */
 export interface NearbyToShow {

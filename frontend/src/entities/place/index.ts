@@ -51,6 +51,7 @@ export {
 export { formatHours, openStateAt, type OpenState } from "./businessHours";
 export { formatClusterCount, isStackedCluster } from "./cluster";
 export {
+  boundsQueryView,
   isPlaceBoundsQueryAllowed,
   MAX_PLACE_BOUNDS_SPAN_METERS,
   PLACE_BOUNDS_KEY_DIGITS,

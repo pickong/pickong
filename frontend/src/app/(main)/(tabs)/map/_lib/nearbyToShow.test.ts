@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { Place } from "@/entities/place";
+import type { MapPlace, Place } from "@/entities/place";
 import { groupComplexBuildings } from "./complexBuildings";
-import { nearbyToShow, showsSystemPlaces, SYSTEM_PLACE_MIN_ZOOM, type NearbyOptions, type NearbyToShow } from "./nearbyToShow";
+import { keepsPicked, nearbyToShow, showsSystemPlaces, SYSTEM_PLACE_MIN_ZOOM, type NearbyOptions, type NearbyToShow } from "./nearbyToShow";
 
 const place = (id: string, category = "CAFE"): Place => ({ id, name: id, category }) as unknown as Place;
 
@@ -111,5 +111,22 @@ describe("showsSystemPlaces", () => {
     expect(showsSystemPlaces(SYSTEM_PLACE_MIN_ZOOM - 0.5)).toBe(false);
     expect(showsSystemPlaces(SYSTEM_PLACE_MIN_ZOOM)).toBe(true);
     expect(showsSystemPlaces(SYSTEM_PLACE_MIN_ZOOM + 3)).toBe(true);
+  });
+});
+
+describe("keepsPicked", () => {
+  const open = { id: "p", publicSummary: true } as unknown as MapPlace;
+
+  it("공개 지도 장소는 그 장소를 가져온 조회 결과가 그대로인 동안만 둔다", () => {
+    expect(keepsPicked(open, 1, { isEnabled: true, dataUpdatedAt: 1 })).toBe(true);
+    expect(keepsPicked(open, 1, { isEnabled: true, dataUpdatedAt: 2 })).toBe(false);
+  });
+
+  it("화면이 넓어 조회하지 않는 동안에는 비교할 새 목록이 없으므로 둔다", () => {
+    expect(keepsPicked(open, 1, { isEnabled: false, dataUpdatedAt: 0 })).toBe(true);
+  });
+
+  it("상세 정보를 가진 장소는 다시 불러와도 둔다", () => {
+    expect(keepsPicked(place("a"), 1, { isEnabled: true, dataUpdatedAt: 2 })).toBe(true);
   });
 });
