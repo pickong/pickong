@@ -3,14 +3,19 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, it, vi } from "vitest";
-import { formatClusterCount, placeApi, quantizePlaceBounds, savedPlaceApi, type MapPlace, type PlaceCluster, type SavedPlace } from "@/entities/place";
+import { formatClusterCount, placeApi, quantizePlaceBounds, DEFAULT_SYSTEM_PIN_COLORS, savedPlaceApi, type MapPlace, type PlaceCluster, type SavedPlace } from "@/entities/place";
 import { postApi } from "@/entities/post";
 import { inBounds, type LatLng, type LatLngBounds } from "@/shared/lib/geo";
-import { mapGridZoom, type MapMarker } from "@/shared/map";
+import { mapGridZoom, markerBoxes, planMarkers, type LabelWidth, type MapMarker, type PixelBox } from "@/shared/map";
+import { diffMarkers } from "@/shared/map/naver/markerDiff";
 import { toClusterMarker } from "../../../_lib/clusterMarker";
 import { toBuildingMarker } from "./buildingMarker";
 import { groupComplexBuildings } from "./complexBuildings";
 import { nearbyToShow, systemPlaceView } from "./nearbyToShow";
+import { mapControlBoxes } from "./mapControls";
+import { sparseSpacing } from "./poiDensity";
+import { individualSlots, layoutPoiLayer, previousPlacement, representativeSlots, toPoiMarker, type PlacedSystemPoi, type SystemPoi } from "./poiLayer";
+import { boxesOverlap, boxList, crossesEdge, moveBox, type BoxIndex, type PoiSlot } from "./poiLayout";
 import { pickRepresentatives } from "./representatives";
 import { layoutSavedPins, mapGridCellSize, mercatorLatitude, toSavedClusterMarker } from "./savedPinClusters";
 
@@ -295,6 +300,153 @@ const overlapsScreen = (c: PlaceCluster, view: View) => {
   return c.bounds.west <= b.east && c.bounds.east >= b.west && c.bounds.south <= b.north && c.bounds.north >= b.south;
 };
 
+/* ── SYSTEM 장소 디자인 비교 (poiDesign.ts) ───────────────────────────── */
+
+/**
+ * A 지금 디자인 · B 작은 아이콘과 겹침 방지 · C 줌별 간격.
+ * C-개수 · C-면적은 간격 대신 화면 안 개수를 제한한 것입니다. 480x594 화면에서 C와 비슷한 개수가 되게 맞췄습니다.
+ */
+const DESIGNS = ["A", "B", "C-개수", "C-면적", "C"] as const;
+type Design = (typeof DESIGNS)[number];
+const COUNT_LIMIT: Record<number, number> = { 12: 8, 13: 10, 14: 15, 15: 18, 16: 25, 17: 35, 18: 200 };
+const BASE_AREA = 480 * 594;
+
+/** 글자 폭 어림: 한글 0.92em, 그 밖은 0.56em (Noto Sans KR). 실제 화면은 글꼴로 잽니다(useLabelWidth) */
+const labelWidth: LabelWidth = (text, kind) => {
+  const em = [...text].reduce((w, c) => w + (/[ㄱ-힣]/.test(c) ? 0.92 : 0.56), 0);
+  return kind === "symbol" ? Math.ceil(em * 11) : Math.ceil(em * 10) + 8;
+};
+
+/** 화면을 64px 칸으로 나눠 가까운 상자만 비교 (boxList와 속도 비교용) */
+function gridIndex(): BoxIndex {
+  const cells = new Map<number, PixelBox[]>();
+  const keys = (b: PixelBox) => {
+    const out: number[] = [];
+    for (let x = Math.floor(b.left / 64); x <= Math.floor(b.right / 64); x++)
+      for (let y = Math.floor(b.top / 64); y <= Math.floor(b.bottom / 64); y++) out.push(x * 4096 + y);
+    return out;
+  };
+  return {
+    add: (b) => { for (const k of keys(b)) { const list = cells.get(k); if (list) list.push(b); else cells.set(k, [b]); } },
+    hits: (b) => keys(b).some((k) => cells.get(k)?.some((o) => boxesOverlap(o, b))),
+  };
+}
+
+interface DesignDrawn { view: View; pins: MapMarker[]; markers: MapMarker[]; placed: PlacedSystemPoi[]; systemIds: Set<string>;
+  /** 복합 건물에 든 장소 → 건물 마커 */
+  inBuilding: Map<string, string>;
+  ms: number; msGrid: number; slots: number }
+
+/** 화면(MyMapView)이 그리는 순서를 그대로 따릅니다. A는 draw()의 대표 방식과 같습니다. */
+async function drawDesign(view: View, saved: SavedPlace[], design: Design, before?: DesignDrawn): Promise<DesignDrawn> {
+  const color = { colorToken: "--color-primary", textColorToken: "--color-on-primary" };
+  const bounds = boundsOf(view);
+  const feed = (await postApi.feedPlacesInBounds(quantizePlaceBounds(bounds), null)).map((f) => f.place);
+  const savedIds = new Set(saved.map((s) => s.place.id));
+  const pinIds = new Set([...savedIds, ...feed.map((p) => p.id)]);
+  const shown = new Set([...pinIds, ...(before?.placed.length ? before.placed.map((p) => p.item.place.id) : [...(before?.systemIds ?? [])].map((id) => id.replace("poi:", "")))]);
+  const usable = (p: MapPlace) => !pinIds.has(p.id);
+  const representative = systemPlaceView(view.zoom) === "representative";
+  const gridZoom = mapGridZoom(view.zoom);
+  const area = quantizePlaceBounds(bounds);
+  const cells = representative
+    ? await placeApi.representatives(area, { category: null, zoom: gridZoom })
+    : (await placeApi.listInBounds(area, { category: null, system: true, excludeSaved: true })).map((place) => [{ place, tier: 1 }]);
+  const options = { bounds, usable, shown };
+  const system = design === "A" || !representative ? pickRepresentatives(cells, options) : [];
+  const nearby = nearbyToShow(feed, system, { mineOnly: false, savedPlaceIds: savedIds, category: "ALL", picked: null, focus: null });
+  const complex = groupComplexBuildings(nearby.places, representative ? nearby.systemIds : undefined);
+  const isSystem = (p: MapPlace) => nearby.systemIds.has(p.id);
+  const inBuilding = new Map(complex.buildings.flatMap((b) => b.places.map((p) => [`poi:${p.id}`, toBuildingMarker(b).id])));
+  const layout = layoutSavedPins(saved, bounds, view.zoom);
+  const savedMarkers: MapMarker[] = [
+    ...layout.clusters.map((c) => toSavedClusterMarker(c, color)),
+    ...layout.singles.map((s): MapMarker => ({ id: s.id, position: s.place.location, title: s.place.name, tone: "primary" })),
+  ];
+  const circle = (p: MapPlace): MapMarker => ({ id: `poi:${p.id}`, position: p.location, title: p.name, tone: "place", alwaysShowTitle: representative && isSystem(p) });
+  if (design === "A") {
+    const markers = [...complex.singles.map(circle), ...complex.buildings.map(toBuildingMarker), ...savedMarkers];
+    const systemIds = new Set([...complex.singles.filter(isSystem).map((p) => `poi:${p.id}`), ...complex.buildings.filter((b) => b.places.every(isSystem)).map((b) => toBuildingMarker(b).id)]);
+    return { view, pins: savedMarkers, markers, placed: [], systemIds, inBuilding, ms: 0, msGrid: 0, slots: cells.length };
+  }
+  const pins = [
+    ...complex.singles.filter((p) => !isSystem(p)).map(circle),
+    ...complex.buildings.filter((b) => !b.places.every(isSystem)).map(toBuildingMarker),
+    ...savedMarkers,
+  ];
+  const slots: PoiSlot<SystemPoi>[] = representative
+    ? representativeSlots(cells, gridZoom, options)
+    : individualSlots(complex.singles.filter(isSystem), complex.buildings.filter((b) => b.places.every(isSystem)), gridZoom, shown);
+  const previous = previousPlacement(shown, before?.placed ?? [], complex.buildings);
+  const limit = COUNT_LIMIT[Math.min(gridZoom, 18)];
+  const density = design === "C" ? { spacing: sparseSpacing(gridZoom) }
+    : design === "C-개수" ? { spacing: 32, limit }
+    : design === "C-면적" ? { spacing: 32, limit: Math.max(1, Math.round((limit * view.width * view.height) / BASE_AREA)) }
+    : { spacing: 32 };
+  const run = (createIndex: () => BoxIndex) => {
+    const started = performance.now();
+    const placed = layoutPoiLayer(slots, { bounds, zoom: view.zoom, fixed: pins, selectedId: null, previous, labelWidth, density, createIndex });
+    return { placed, ms: performance.now() - started };
+  };
+  run(boxList); run(gridIndex);
+  const { placed, ms } = run(boxList);
+  const grid = run(gridIndex);
+  if (JSON.stringify(grid.placed) !== JSON.stringify(placed)) throw new Error("두 충돌 검사 결과가 달라요.");
+  return { view, pins: savedMarkers, markers: [...placed.map((p) => toPoiMarker(p, DEFAULT_SYSTEM_PIN_COLORS)), ...pins], placed, systemIds: new Set(placed.map((p) => p.item.id)), inBuilding, ms, msGrid: grid.ms, slots: slots.length };
+}
+
+/** 아이콘과 이름표가 실제로 차지하는 사각형으로 잰 겹침 · 잘림 · 점유 */
+function boxStats({ view, markers, pins, systemIds }: DesignDrawn) {
+  const pinned = new Set(pins.map((m) => m.id));
+  const all = planMarkers(markers, null).map((plan) => {
+    const { x, y } = toPixel(plan.marker.position, view);
+    const { icon, title } = markerBoxes(plan, labelWidth);
+    return { id: plan.marker.id, on: isOnScreen(plan.marker.position, view), icon: moveBox(icon, x, y), title: title && moveBox(title, x, y) };
+  });
+  const on = all.filter((m) => m.on);
+  const titled = on.filter((m) => m.title);
+  const other = <T extends { id: string }>(m: T, test: (o: (typeof on)[number]) => boolean) => on.some((o) => o.id !== m.id && test(o));
+  const iconIcon = on.filter((m) => other(m, (o) => boxesOverlap(m.icon, o.icon))).length;
+  const titleTitle = titled.filter((m) => other(m, (o) => !!o.title && boxesOverlap(m.title!, o.title))).length;
+  const titleIcon = titled.filter((m) => other(m, (o) => boxesOverlap(m.title!, o.icon))).length;
+  const any = on.filter((m) => other(m, (o) => [m.icon, m.title].some((a) => a && [o.icon, o.title].some((b) => b && boxesOverlap(a, b))))).length;
+  const system = on.filter((m) => systemIds.has(m.id));
+  /** 한쪽이라도 SYSTEM 장소인 겹침. 나머지는 저장 · 게시물 핀끼리의 겹침이라 디자인과 관계없이 같습니다 */
+  const systemAny = system.filter((m) => other(m, (o) => [m.icon, m.title].some((a) => a && [o.icon, o.title].some((b) => b && boxesOverlap(a, b))))).length;
+  const savedCovered = on.filter((m) => pinned.has(m.id) && system.some((o) => [m.icon, m.title].some((a) => a && [o.icon, o.title].some((b) => b && boxesOverlap(a, b))))).length;
+  const controls = mapControlBoxes(view);
+  // 4px 격자로 본 점유 면적(겹친 곳은 한 번)
+  const taken = new Set<number>();
+  for (const b of on.flatMap((m) => (m.title ? [m.icon, m.title] : [m.icon])))
+    for (let x = Math.max(0, Math.floor(b.left / 4)); x < Math.min(view.width, b.right) / 4; x++)
+      for (let y = Math.max(0, Math.floor(b.top / 4)); y < Math.min(view.height, b.bottom) / 4; y++) taken.add(x * 10000 + y);
+  // 이웃까지의 평균 거리 / 아무렇게나 놓았을 때의 기대값. 1보다 크면 고르게 퍼진 것
+  const centers = system.map((m) => ({ x: (m.icon.left + m.icon.right) / 2, y: (m.icon.top + m.icon.bottom) / 2 }));
+  const nearest = centers.map((a) => Math.min(...centers.filter((b) => b !== a).map((b) => Math.hypot(a.x - b.x, a.y - b.y))));
+  return {
+    markers: on.length, system: system.length, systemTitled: system.filter((m) => m.title).length, titled: titled.length, iconIcon, titleTitle, titleIcon, any, systemAny,
+    systemCut: all.filter((m) => systemIds.has(m.id) && m.title && crossesEdge(m.title, view, 0)).length,
+    cutTitles: all.filter((m) => m.title && crossesEdge(m.title, view, 0)).length,
+    underControls: on.filter((m) => controls.some((c) => boxesOverlap(m.icon, c) || (m.title && boxesOverlap(m.title, c)))).length,
+    savedCovered, area: (taken.size * 16) / (view.width * view.height),
+    evenness: centers.length > 2 ? sum(nearest) / nearest.length / (0.5 * Math.sqrt((view.width * view.height) / centers.length)) : null,
+  };
+}
+
+/** 두 화면에 모두 들어오는 SYSTEM 장소가 다음에도 보이는 비율과, 지도가 떼고 붙이는 마커 수 */
+function moveStats(before: DesignDrawn, after: DesignDrawn) {
+  const common = before.markers.filter((m) => before.systemIds.has(m.id) && isOnScreen(m.position, before.view) && isOnScreen(m.position, after.view));
+  const now = new Map(after.markers.map((m) => [m.id, m]));
+  const drawn = new Map(planMarkers(before.markers, null).map((p) => [p.key, p]));
+  const { remove, add } = diffMarkers(drawn, planMarkers(after.markers, null));
+  return {
+    common: common.length, kept: common.filter((m) => now.has(m.id)).length,
+    intoBuilding: common.filter((m) => !now.has(m.id) && now.has(after.inBuilding.get(m.id) ?? "")).length,
+    sameSide: common.filter((m) => now.has(m.id) && now.get(m.id)!.titleSide === m.titleSide).length,
+    removed: remove.length, added: add.length,
+  };
+}
+
 interface ViewRow extends ReturnType<typeof coverage>, ReturnType<typeof afterZoomIn> {
   region: string;
   width: number;
@@ -443,6 +595,45 @@ describe.skipIf(!BASE_URL)("지도 조회 측정", () => {
       };
     });
     write(`views-summary-${mode}.json`, summary);
+    console.table(summary);
+  });
+
+  it("디자인별 겹침 · 밀도 · 유지", { timeout: 1_200_000 }, async () => {
+    const spots: LatLng[] = readFileSync(DUMP!, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((p) => !p.saved);
+    const saved = await savedPlaceApi.list();
+    const rows: (ReturnType<typeof boxStats> & ReturnType<typeof coverage> & Pick<DesignDrawn, "ms" | "msGrid" | "slots"> & { region: string; width: number; height: number; zoom: number; design: Design; circleOverlap: number; moves: ReturnType<typeof moveStats>[]; deeper: ReturnType<typeof moveStats> })[] = [];
+    for (const region of REGIONS) for (const screen of SCREENS) for (const zoom of ZOOMS) for (const design of DESIGNS) {
+      const view: View = { center: region.center, zoom, ...screen };
+      const now = await drawDesign(view, saved, design);
+      const moves = [];
+      for (const [dx, dy] of [[screen.width / 4, 0], [0, screen.height / 4]]) moves.push(moveStats(now, await drawDesign(panned(view, dx, dy), saved, design, now)));
+      const deeper = moveStats(now, await drawDesign({ ...view, zoom: zoom + 1 }, saved, design, now));
+      const asDrawn: Drawn = { view, markers: now.markers, system: { places: [], clusters: [] }, duplicates: 0, inBuildings: NOTHING_SHOWN };
+      rows.push({ region: region.name, ...screen, zoom, design, ...boxStats(now), circleOverlap: overlapRatio(asDrawn), ...coverage(asDrawn, spots), moves, deeper, ms: now.ms, msGrid: now.msGrid, slots: now.slots });
+    }
+    write("designs.json", rows);
+    const pct = (a: number, b: number) => (b ? round(a / b) : null);
+    const summary = DESIGNS.flatMap((design) => [...ZOOMS, "12~16" as const].map((zoom) => {
+      const of = rows.filter((r) => r.design === design && (zoom === "12~16" ? r.zoom < 17 : r.zoom === zoom));
+      const total = (pick: (r: (typeof of)[number]) => number) => sum(of.map(pick));
+      const moves = of.flatMap((r) => r.moves);
+      const base = of.filter((r) => r.width === 480 && r.height === 594);
+      return {
+        design, zoom, markers: round(mean(of.map((r) => r.markers)), 1), max: Math.max(...of.map((r) => r.markers)),
+        system: round(mean(of.map((r) => r.system)), 1), systemMin: Math.min(...base.map((r) => r.system)), systemMax: Math.max(...base.map((r) => r.system)),
+        named: pct(total((r) => r.systemTitled), total((r) => r.system)),
+        oldCircle: round(mean(of.map((r) => r.circleOverlap))), iconIcon: pct(total((r) => r.iconIcon), total((r) => r.markers)),
+        titleTitle: pct(total((r) => r.titleTitle), total((r) => r.titled)), titleIcon: pct(total((r) => r.titleIcon), total((r) => r.titled)), any: pct(total((r) => r.any), total((r) => r.markers)), systemAny: pct(total((r) => r.systemAny), total((r) => r.system)), systemCut: round(mean(of.map((r) => r.systemCut)), 2),
+        cut: round(mean(of.map((r) => r.cutTitles)), 2), under: round(mean(of.map((r) => r.underControls)), 2), savedCovered: total((r) => r.savedCovered),
+        area: round(mean(of.map((r) => r.area))), coverage: round(1 - total((r) => r.empty) / total((r) => r.cells)),
+        even: round(mean(of.map((r) => r.evenness).filter((e) => e !== null)), 2),
+        keptPan: pct(sum(moves.map((m) => m.kept)), sum(moves.map((m) => m.common))), samePan: pct(sum(moves.map((m) => m.sameSide)), sum(moves.map((m) => m.common))),
+        keptZoom: pct(total((r) => r.deeper.kept), total((r) => r.deeper.common)), zoomBuilding: pct(total((r) => r.deeper.intoBuilding), total((r) => r.deeper.common)),
+        addPan: round(mean(moves.map((m) => m.added)), 1), removePan: round(mean(moves.map((m) => m.removed)), 1),
+        ms95: round(percentile(of.map((r) => r.ms), 95), 2), msGrid95: round(percentile(of.map((r) => r.msGrid), 95), 2),
+      };
+    }));
+    write("designs-summary.json", summary);
     console.table(summary);
   });
 
