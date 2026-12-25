@@ -27,12 +27,5 @@ export function orderCandidates(
   return [...new Set([...(kept ? [kept] : []), ...visible, ...candidates])].map((c) => c.place);
 }
 
-/**
- * 격자 칸마다 그릴 장소를 한 곳 고릅니다(orderCandidates의 첫 번째).
- * 칸마다 몇 곳을 그릴지만 정합니다. 화면 전체의 마커 수 제한과 겹침 처리는 칸 크기와 따로 다룰 정책이라 여기에 없습니다(poiLayout.ts).
- */
-export const pickRepresentatives = (cells: readonly (readonly PlaceCandidate[])[], options: RepresentativeOptions): MapPlace[] =>
-  cells.flatMap((cell) => orderCandidates(cell, options).slice(0, 1));
-
 export const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
   a.size === b.size && [...a].every((id) => b.has(id));

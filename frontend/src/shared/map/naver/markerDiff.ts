@@ -38,7 +38,7 @@ export function planMarkers(markers: readonly MapMarker[], selectedId: string | 
       !!marker.title &&
       marker.tone !== "cluster" &&
       (marker.tone !== "symbol" || !!marker.titleSide) &&
-      (selected || !!marker.titleSide || !!marker.alwaysShowTitle || (isPin(marker) && pinCount <= MAX_PINS_WITH_TITLE));
+      (selected || !!marker.titleSide || (isPin(marker) && pinCount <= MAX_PINS_WITH_TITLE));
 
     return {
       key: JSON.stringify([marker.id, order]),
@@ -56,7 +56,6 @@ export function planMarkers(markers: readonly MapMarker[], selectedId: string | 
         selected,
         showTitle,
         marker.titleSide ?? null,
-        marker.titleStyle ?? null,
         marker.appearance?.titleColorToken ?? null,
         !!marker.onTop,
       ]),

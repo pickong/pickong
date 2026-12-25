@@ -26,8 +26,8 @@ function createLabelWidth(): LabelWidth {
     let width = widths.get(key);
     if (width === undefined) {
       // 마커 이름표를 그리는 스타일(NaverMapView의 symbolElement · titleEl)과 같은 글꼴입니다. title은 좌우 여백 4px 포함
-      const [weight, size, padding] = kind === "title" ? [700, 10, 8] : [SYMBOL_TITLE[kind].weight, SYMBOL_TITLE[kind].fontSize, 0];
-      if (context) context.font = `${weight} ${size}px ${kind === "strong" && labelFamily ? `${labelFamily}, ` : ""}${family}`;
+      const [weight, size, padding] = kind === "title" ? [700, 10, 8] : [SYMBOL_TITLE.weight, SYMBOL_TITLE.fontSize, 0];
+      if (context) context.font = `${weight} ${size}px ${kind === "symbol" && labelFamily ? `${labelFamily}, ` : ""}${family}`;
       width = Math.ceil(context ? context.measureText(text).width : text.length * size) + padding;
       widths.set(key, width);
     }

@@ -1,5 +1,5 @@
-import { inBounds, type LatLng, type LatLngBounds } from "@/shared/lib/geo";
-import { mapDegreesPerPixel, SYMBOL_ICON_BOX, symbolTitleBox, type LabelWidth, type MarkerTitleSide, type PixelBox, type SymbolTitleStyle } from "@/shared/map";
+import type { LatLng, LatLngBounds } from "@/shared/lib/geo";
+import { mapDegreesPerPixel, SYMBOL_ICON_BOX, symbolTitleBox, type LabelWidth, type MarkerTitleSide, type PixelBox } from "@/shared/map";
 import { mercatorLatitude } from "./savedPinClusters";
 
 /**
@@ -29,16 +29,10 @@ export const moveBox = (b: PixelBox, x: number, y: number): PixelBox => ({ left:
 const grow = (b: PixelBox, by: number): PixelBox => ({ left: b.left - by, right: b.right + by, top: b.top - by, bottom: b.bottom + by });
 export const boxesOverlap = (a: PixelBox, b: PixelBox) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-/** 자리를 차지한 사각형 모음. 구현을 바꿔 속도를 비교할 수 있게 나눠 둡니다(mapEval.test.ts). */
-export interface BoxIndex {
-  add(box: PixelBox): void;
-  hits(box: PixelBox): boolean;
-}
-
-/** 모두 하나씩 비교합니다. 한 화면의 마커 수에서는 화면을 칸으로 나눠 찾는 방식과 차이가 없어 단순한 쪽을 씁니다. */
-export function boxList(): BoxIndex {
+/** 자리를 차지한 사각형 모음. 한 화면의 마커 수에서는 화면을 칸으로 나눠 찾는 방식과 속도 차이가 없어 하나씩 비교합니다. */
+function boxList() {
   const boxes: PixelBox[] = [];
-  return { add: (box) => void boxes.push(box), hits: (box) => boxes.some((b) => boxesOverlap(b, box)) };
+  return { add: (box: PixelBox) => void boxes.push(box), hits: (box: PixelBox) => boxes.some((b) => boxesOverlap(b, box)) };
 }
 
 /** 아이콘 · 이름표가 다른 것과 떨어져야 하는 거리(px) */
@@ -70,7 +64,6 @@ export interface PlacedPoi<T extends PoiItem> {
 
 export interface PoiLayoutOptions {
   view: PixelView;
-  bounds: LatLngBounds;
   /** 먼저 자리를 잡은 저장 · 게시물 · 고른 장소 마커 (아이콘과 이름표) */
   obstacles: readonly PixelBox[];
   /** 지도 위 버튼 */
@@ -79,12 +72,7 @@ export interface PoiLayoutOptions {
   previous: ReadonlyMap<string, MarkerTitleSide | null>;
   /** 아이콘끼리 가로 또는 세로로 이만큼 떨어뜨립니다(px). 누르는 영역이 겹치지 않도록 SYMBOL_TOUCH_SIZE 이상 */
   spacing: number;
-  /** 화면 안에 그릴 최대 개수. 없으면 제한 없음 */
-  limit?: number;
   labelWidth: LabelWidth;
-  /** 이름표의 글자 모양. 크기가 달라 차지하는 자리도 다릅니다. 기본은 regular */
-  titleStyle?: SymbolTitleStyle;
-  createIndex?: () => BoxIndex;
 }
 
 /**
@@ -93,21 +81,18 @@ export interface PoiLayoutOptions {
  * 결과를 previous로 넣어 다시 계산하면 같은 결과가 나옵니다(화면이 결과를 기억했다가 다시 계산하므로 필요한 성질).
  */
 export function layoutPois<T extends PoiItem>(slots: readonly PoiSlot<T>[], options: PoiLayoutOptions): PlacedPoi<T>[] {
-  const { view, bounds, previous, spacing, limit = Infinity, labelWidth, titleStyle = "regular", createIndex = boxList } = options;
+  const { view, previous, spacing, labelWidth } = options;
   const ordered = [...slots].sort((a, b) => a.order - b.order);
 
-  const fixed = createIndex();
+  const fixed = boxList();
   for (const box of [...options.obstacles, ...options.controls]) fixed.add(box);
   /** 아이콘마다 spacing 크기의 영역. 두 영역이 겹치면 너무 가깝습니다 */
-  const territories = createIndex();
-  const icons = createIndex();
+  const territories = boxList();
+  const icons = boxList();
   const half = spacing / 2;
 
   const placed: { item: T; x: number; y: number }[] = [];
-  let onScreen = 0;
   const tryIcon = (item: T) => {
-    const visible = inBounds(item.position, bounds);
-    if (visible && onScreen >= limit) return false;
     const { x, y } = view.toPixel(item.position);
     const territory = { left: x - half, right: x + half, top: y - half, bottom: y + half };
     const icon = moveBox(SYMBOL_ICON_BOX, x, y);
@@ -115,17 +100,16 @@ export function layoutPois<T extends PoiItem>(slots: readonly PoiSlot<T>[], opti
     territories.add(territory);
     icons.add(icon);
     placed.push({ item, x, y });
-    if (visible) onScreen++;
     return true;
   };
   const isKept = ({ candidates: [first] }: PoiSlot<T>) => !!first && previous.has(first.id);
   const rest = ordered.filter((slot) => !(isKept(slot) && tryIcon(slot.candidates[0])));
   for (const slot of rest) slot.candidates.some(tryIcon);
 
-  const titles = createIndex();
+  const titles = boxList();
   const sides = new Map<string, MarkerTitleSide>();
   const tryTitle = ({ item, x, y }: (typeof placed)[number], side: MarkerTitleSide) => {
-    const box = moveBox(symbolTitleBox(labelWidth(item.title, titleStyle), side, titleStyle), x, y);
+    const box = moveBox(symbolTitleBox(labelWidth(item.title, "symbol"), side), x, y);
     // 자기 아이콘과는 닿지 않으므로(SYMBOL_TITLE_GAP) 모든 아이콘과 비교합니다. 여백은 다른 이름표 · 고정 마커에만 둡니다.
     if (crossesEdge(box, view) || icons.hits(box) || fixed.hits(box) || titles.hits(grow(box, TITLE_GAP))) return false;
     titles.add(box);

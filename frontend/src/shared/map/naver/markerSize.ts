@@ -1,4 +1,4 @@
-import type { MapMarker, MarkerTitleSide, SymbolTitleStyle } from "../types";
+import type { MapMarker, MarkerTitleSide } from "../types";
 import type { MarkerPlan } from "./markerDiff";
 
 /** place 마커 원의 지름 (선택하면 크게, 색은 그대로) */
@@ -22,12 +22,9 @@ export const SYMBOL_TITLE_GAP = 2;
 
 /**
  * symbol 이름표의 글자 크기 · 굵기 · 최대 폭 · 높이(px). 그리기(symbolElement) · 폭 재기(useLabelWidth) · 겹침 계산(symbolTitleBox)이 같은 값을 씁니다.
- * halo는 글자 좌우로 더 차지하는 외곽선 폭입니다. 위아래는 높이 안에 들어가고, regular의 1px은 이름표끼리의 간격이 받아 줍니다.
+ * halo는 글자 좌우로 더 차지하는 외곽선 폭입니다. 위아래는 높이 안에 들어갑니다.
  */
-export const SYMBOL_TITLE: Record<SymbolTitleStyle, { fontSize: number; weight: number; maxWidth: number; height: number; halo: number }> = {
-  regular: { fontSize: 11, weight: 500, maxWidth: 92, height: 14, halo: 0 },
-  strong: { fontSize: 12, weight: 600, maxWidth: 104, height: 16, halo: 1.5 },
-};
+export const SYMBOL_TITLE = { fontSize: 12, weight: 600, maxWidth: 104, height: 16, halo: 1.5 };
 
 export const placeDiameter = (selected: boolean) => (selected ? PLACE_SELECTED_DIAMETER : PLACE_DIAMETER);
 export const pinDiameter = (selected: boolean) => (selected ? PIN_SELECTED_DIAMETER : PIN_DIAMETER);
@@ -63,8 +60,8 @@ export interface PixelBox {
   bottom: number;
 }
 
-/** 이름표 글자의 폭(px). regular · strong은 원 없는 작은 아이콘(symbol)의 이름표, title은 핀 · 원 아래 이름표 */
-export type LabelWidth = (text: string, kind: SymbolTitleStyle | "title") => number;
+/** 이름표 글자의 폭(px). symbol은 원 없는 작은 아이콘의 이름표, title은 핀 · 원 아래 이름표 */
+export type LabelWidth = (text: string, kind: "symbol" | "title") => number;
 
 const centered = (w: number, h: number): PixelBox => ({ left: -w / 2, top: -h / 2, right: w / 2, bottom: h / 2 });
 
@@ -72,8 +69,8 @@ const centered = (w: number, h: number): PixelBox => ({ left: -w / 2, top: -h / 
 export const SYMBOL_ICON_BOX = centered(SYMBOL_ICON_SIZE, SYMBOL_ICON_SIZE);
 
 /** symbol 마커의 이름표(외곽선 포함). width는 글자 폭 */
-export function symbolTitleBox(width: number, side: MarkerTitleSide, style: SymbolTitleStyle = "regular"): PixelBox {
-  const { maxWidth, height, halo } = SYMBOL_TITLE[style];
+export function symbolTitleBox(width: number, side: MarkerTitleSide): PixelBox {
+  const { maxWidth, height, halo } = SYMBOL_TITLE;
   const w = Math.min(width, maxWidth);
   const edge = SYMBOL_ICON_SIZE / 2 + SYMBOL_TITLE_GAP;
   const half = height / 2;
@@ -93,8 +90,7 @@ export function symbolTitleBox(width: number, side: MarkerTitleSide, style: Symb
 export function markerBoxes(plan: MarkerPlan, labelWidth: LabelWidth): { icon: PixelBox; title: PixelBox | null } {
   const { marker: m, showTitle } = plan;
   if (m.tone === "symbol") {
-    const style = m.titleStyle ?? "regular";
-    return { icon: SYMBOL_ICON_BOX, title: showTitle ? symbolTitleBox(labelWidth(m.title!, style), m.titleSide!, style) : null };
+    return { icon: SYMBOL_ICON_BOX, title: showTitle ? symbolTitleBox(labelWidth(m.title!, "symbol"), m.titleSide!) : null };
   }
   const { size, anchorX, anchorY } = markerIconBox(plan);
   const icon = { left: -anchorX, right: size - anchorX, top: -anchorY, bottom: size - anchorY };

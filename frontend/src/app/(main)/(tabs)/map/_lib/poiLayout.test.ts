@@ -4,11 +4,10 @@ import { boxesOverlap, crossesEdge, layoutPois, moveBox, type PlacedPoi, type Po
 
 /** 좌표 1을 1px로 봅니다. 화면은 400x400 */
 const view = { width: 400, height: 400, toPixel: (p: { lat: number; lng: number }) => ({ x: p.lng, y: p.lat }) };
-const bounds = { west: 0, east: 400, south: 0, north: 400 };
 const item = (id: string, x: number, y: number): PoiItem => ({ id, position: { lng: x, lat: y }, title: "이름" });
 const slot = (order: number, ...candidates: PoiItem[]): PoiSlot<PoiItem> => ({ order, candidates });
 const options = (more: Partial<PoiLayoutOptions> = {}): PoiLayoutOptions =>
-  ({ view, bounds, obstacles: [], controls: [], previous: new Map(), spacing: 32, labelWidth: () => 40, ...more });
+  ({ view, obstacles: [], controls: [], previous: new Map(), spacing: 32, labelWidth: () => 40, ...more });
 const result = (placed: PlacedPoi<PoiItem>[]) => Object.fromEntries(placed.map((p) => [p.item.id, p.side]));
 const box = (left: number, top: number, right: number, bottom: number): PixelBox => ({ left, top, right, bottom });
 
@@ -45,24 +44,23 @@ describe("layoutPois", () => {
     expect(result(layoutPois(slots, options({ previous: new Map([["old", "left"]]) })))).toEqual({ old: "left" });
   });
 
-  it("간격과 개수 제한. 화면 밖 장소는 개수에 세지 않는다", () => {
+  it("간격보다 가까운 아이콘은 그리지 않는다", () => {
     const row = [0, 1, 2, 3].map((i) => slot(i, item(`p${i}`, 50 + i * 50, 100)));
     expect(Object.keys(result(layoutPois(row, options({ spacing: 90 }))))).toEqual(["p0", "p2"]);
-    expect(Object.keys(result(layoutPois([slot(-1, item("out", 500, 100)), ...row], options({ limit: 1 }))))).toEqual(["out", "p0"]);
   });
 
-  it.each(["regular", "strong"] as const)("빽빽해도 아무것도 겹치지 않고, 결과를 넣어 다시 계산하면 같다 (%s)", (titleStyle) => {
+  it("빽빽해도 아무것도 겹치지 않고, 결과를 넣어 다시 계산하면 같다", () => {
     let seed = 7;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     for (let round = 0; round < 60; round++) {
       const slots = Array.from({ length: 80 }, (_, i) =>
         slot(random(), ...Array.from({ length: 3 }, (_, j) => item(`${i}-${j}`, random() * 480 - 40, random() * 480 - 40))));
       const obstacles = Array.from({ length: 8 }, () => moveBox(box(-14, -28, 14, 0), random() * 400, random() * 400));
-      const o = options({ obstacles, spacing: 32 + random() * 40, limit: round % 2 ? 15 : undefined, labelWidth: () => 60, titleStyle });
+      const o = options({ obstacles, spacing: 32 + random() * 40, labelWidth: () => 60 });
       const placed = layoutPois(slots, o);
       const boxes = placed.map(({ item: { position: p }, side }) => ({
         icon: moveBox(SYMBOL_ICON_BOX, p.lng, p.lat),
-        title: side && moveBox(symbolTitleBox(60, side, titleStyle), p.lng, p.lat),
+        title: side && moveBox(symbolTitleBox(60, side), p.lng, p.lat),
       }));
       boxes.forEach((a, i) => {
         expect(obstacles.some((b) => boxesOverlap(a.icon, b) || (a.title && boxesOverlap(a.title, b)))).toBe(false);

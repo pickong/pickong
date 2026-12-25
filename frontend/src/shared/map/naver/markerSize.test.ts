@@ -21,7 +21,7 @@ describe("markerSize", () => {
   it("이름표가 없거나 이름이 짧거나 길어도 아이콘은 같은 자리에 있다", () => {
     for (const tone of ["place", "poi", "primary", "muted", "fixed"] as const) {
       const icons = [undefined, "가", "아주 아주 아주 긴 장소 이름"].map((title) => {
-        const p = plan({ tone, title, alwaysShowTitle: true });
+        const p = plan({ tone, title }, true);
         expect(p.showTitle).toBe(!!title);
         return [markerIconBox(p), markerBoxes(p, (text) => text.length * 10).icon];
       });
@@ -46,9 +46,7 @@ describe("markerSize", () => {
     const box = (m: Partial<MapMarker>) => markerBoxes(plan(m), () => 500).title!;
     const symbol = box({ tone: "symbol", titleSide: "left" });
     expect(symbol.right).toBeLessThan(0);
-    expect(symbol.right - symbol.left).toBe(92);
-    const strong = box({ tone: "symbol", titleSide: "left", titleStyle: "strong" });
-    expect([strong.right - strong.left, strong.bottom - strong.top]).toEqual([107, 16]); // 최대 폭 104 + 좌우 외곽선 1.5씩
+    expect([symbol.right - symbol.left, symbol.bottom - symbol.top]).toEqual([107, 16]); // 최대 폭 104 + 좌우 외곽선 1.5씩
     const pin = box({ tone: "primary" });
     expect(pin.right - pin.left).toBe(96);
   });

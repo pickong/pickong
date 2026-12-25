@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SYSTEM_PIN_COLORS, SYSTEM_PIN_PALETTE, type MapPlace } from "@/entities/place";
 import type { MapMarker } from "@/shared/map";
 import { poiSpacing } from "./poiDensity";
-import { poiTitle } from "./poiDesign";
-import { densityOf, individualSlots, layoutPoiLayer, poiColorToken, previousPlacement, representativeSlots, toPoiMarker } from "./poiLayer";
+import { individualSlots, layoutPoiLayer, poiColorToken, poiTitleColorToken, previousPlacement, representativeSlots, toPoiMarker } from "./poiLayer";
 import { pixelView } from "./poiLayout";
 
 const place = (id: string, lat: number, lng: number) => ({ id, name: `가게 ${id}`, category: "CAFE", location: { lat, lng } }) as MapPlace;
@@ -26,7 +25,7 @@ describe("poiLayer", () => {
     const slots = representativeSlots([[a, b].map((p) => ({ place: p, tier: 1 }))], 13, { bounds, usable: () => true, shown: new Set() });
     const saved: MapMarker = { id: "saved", position: { lat: 37.5448, lng: 127.05 }, tone: "primary" };
     const layout = (fixed: MapMarker[]) => layoutPoiLayer(slots, {
-      bounds, zoom: 13, fixed, selectedId: null, previous: new Map(), labelWidth: () => 40, density: { spacing: 32 },
+      bounds, zoom: 13, fixed, selectedId: null, previous: new Map(), labelWidth: () => 40,
     }).map((p) => p.item.id);
     expect(layout([])).toEqual(["poi:a"]);
     expect(layout([saved])).toEqual(["poi:b"]);
@@ -57,30 +56,17 @@ describe("poiLayer", () => {
     expect([...previous.keys()]).toEqual(["poi:a", "building:x"]);
   });
 
-  it("회원이 고를 수 있는 핀 색마다 차분한 색이 있다", () => {
+  it("회원이 고를 수 있는 핀 색마다 아이콘 색과 이름 색이 있다", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
-    for (const { colorToken } of Object.values(SYSTEM_PIN_PALETTE)) expect(css).toContain(`${poiColorToken(colorToken)}:`);
-    const marker = toPoiMarker({ item: { id: "poi:a", position: { lat: 1, lng: 1 }, title: "a", place: place("a", 1, 1) }, side: null }, { ...DEFAULT_SYSTEM_PIN_COLORS, CAFE: "TEAL" }, poiTitle("balanced"));
-    expect(marker).toMatchObject({ tone: "symbol", titleStyle: "regular", appearance: { colorToken: "--color-poi-teal" } });
-    expect(marker.appearance).not.toHaveProperty("titleColorToken");
-  });
-
-  it("D-2 · D-3은 아이콘 색을 두고 이름 색만 바꾸며, 배치 간격은 D-1과 같다", () => {
-    const placed = { item: { id: "poi:a", position: { lat: 1, lng: 1 }, title: "a", place: place("a", 1, 1) }, side: null };
-    const marker = (design: "balanced-dark" | "balanced-strong") => toPoiMarker(placed, DEFAULT_SYSTEM_PIN_COLORS, poiTitle(design));
-    const appearance = { colorToken: "--color-poi-brown", titleColorToken: "--color-poi-title-brown" };
-    expect(marker("balanced-dark")).toMatchObject({ titleStyle: "regular", appearance });
-    expect(marker("balanced-strong")).toMatchObject({ titleStyle: "strong", appearance });
-    for (let zoom = 12; zoom < 19; zoom++) expect(densityOf("balanced-strong", zoom)).toEqual(densityOf("balanced", zoom));
+    for (const { colorToken } of Object.values(SYSTEM_PIN_PALETTE)) {
+      expect(css).toContain(`${poiColorToken(colorToken)}:`);
+      expect(css).toContain(`${poiTitleColorToken(colorToken)}:`);
+    }
+    const marker = toPoiMarker({ item: { id: "poi:a", position: { lat: 1, lng: 1 }, title: "a", place: place("a", 1, 1) }, side: null }, { ...DEFAULT_SYSTEM_PIN_COLORS, CAFE: "TEAL" });
+    expect(marker).toMatchObject({ tone: "symbol", appearance: { colorToken: "--color-poi-teal", titleColorToken: "--color-poi-title-teal" } });
   });
 
   it("한 단계 확대해도 보이던 장소가 간격 때문에 빠지지 않는다", () => {
-    for (const density of ["sparse", "balanced"] as const)
-      for (let zoom = 12; zoom < 20; zoom++) expect(poiSpacing(density, zoom + 1)).toBeLessThanOrEqual(poiSpacing(density, zoom) * 2);
-  });
-
-  it("balanced는 줌 12~15에서만 sparse보다 촘촘하다", () => {
-    const closer = [12, 13, 14, 15, 16, 17, 18].filter((zoom) => poiSpacing("balanced", zoom) < poiSpacing("sparse", zoom));
-    expect(closer).toEqual([12, 13, 14, 15]);
+    for (let zoom = 12; zoom < 20; zoom++) expect(poiSpacing(zoom + 1)).toBeLessThanOrEqual(poiSpacing(zoom) * 2);
   });
 });

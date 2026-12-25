@@ -29,8 +29,8 @@
   --color-pin-complex: #343a40;
 
   /*
-   * 작은 아이콘(symbol) 마커의 아이콘 · 글자 색. 위 카테고리 핀 팔레트와 이름이 하나씩 짝이고(poiColorToken), 채도를 낮춘 색입니다.
-   * 원 없이 배경 지도 위에 바로 그리므로, 글자 둘레의 흰 선과 대비 4.5:1 이상으로 맞춥니다.
+   * 작은 아이콘(symbol) 마커의 아이콘 색. 위 카테고리 핀 팔레트와 이름이 하나씩 짝이고(poiColorToken), 채도를 낮춘 색입니다.
+   * 원 없이 배경 지도 위에 바로 그리므로, 둘레의 흰 선과 대비 4.5:1 이상으로 맞춥니다.
    */
   --color-poi-orange: #a85a36;
   --color-poi-brown: #906b52;
@@ -42,7 +42,7 @@
   --color-poi-indigo: #5a6ea8;
   --color-poi-slate: #677281;
   --color-poi-gray: #6f7680;
-  /* symbol 이름 글자만 한 톤 진하게 (디자인 비교 D-2 · D-3). 아이콘은 위 색 그대로 */
+  /* symbol 마커의 이름 글자 색. 아이콘보다 한 톤 진하게 해 배경 지도 위에서도 대비가 4.5:1 안팎 이상이 되게 합니다 */
   --color-poi-title-orange: #99451f;
   --color-poi-title-brown: #70452d;
   --color-poi-title-pink: #913d68;

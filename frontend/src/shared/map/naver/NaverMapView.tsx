@@ -3,7 +3,7 @@
 import { Minus, Plus, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/shared/lib/cn";
-import type { LatLng, LatLngBounds, MapMarker, MarkerTitleSide, SymbolTitleStyle } from "../types";
+import type { LatLng, LatLngBounds, MapMarker, MarkerTitleSide } from "../types";
 import { naverMapGlOptions, shouldUseNaverGl } from "./config";
 import { clampNaverZoom, fromNaverBounds, metersPerPixelToZoom, toNaverBounds, toNaverLatLng } from "./convert";
 import { loadNaverSdk } from "./loadNaverSdk";
@@ -699,13 +699,11 @@ const SYMBOL_TITLE_POSITION: Record<MarkerTitleSide, string> = {
   top: `bottom:${SYMBOL_TITLE_OFFSET};left:50%;transform:translateX(-50%);`,
   bottom: `top:${SYMBOL_TITLE_OFFSET};left:50%;transform:translateX(-50%);`,
 };
-/** 배경 상자 없이도 도로 · 건물 위에서 읽히도록 글자 둘레에 두르는 얇은 흰 선 */
-const HALO_DIRECTIONS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-const SYMBOL_HALO: Record<SymbolTitleStyle, string> = {
-  regular: [...HALO_DIRECTIONS.map(([x, y]) => `${x}px ${y}px 0 #fff`), "0 0 3px #fff"].join(","),
-  // 1px 선을 0.5px 흐려 약 1.5px에서 부드럽게 끝납니다
-  strong: [...HALO_DIRECTIONS.map(([x, y]) => `${x}px ${y}px 0.5px #fff`), "0 0 2px #fff"].join(","),
-};
+/** 배경 상자 없이도 도로 · 건물 위에서 읽히도록 글자 둘레에 두르는 약 1.5px의 부드러운 흰 선. 폭은 SYMBOL_TITLE.halo와 맞춥니다 */
+const SYMBOL_HALO = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
+  .map(([x, y]) => `${x}px ${y}px 0.5px #fff`)
+  .concat("0 0 2px #fff")
+  .join(",");
 
 /** 배경 지도에 섞이는 작은 아이콘과 이름. 보이는 아이콘보다 넓은 투명한 영역까지 누를 수 있습니다. */
 function symbolElement(m: MapMarker, showTitle: boolean, color: string, titleColor: string, icon: SVGElement | null): HTMLElement {
@@ -724,12 +722,10 @@ function symbolElement(m: MapMarker, showTitle: boolean, color: string, titleCol
     wrap.append(halo, icon);
   }
   if (m.title && m.titleSide && showTitle) {
-    const style = m.titleStyle ?? "regular";
-    const { fontSize, weight, maxWidth, height } = SYMBOL_TITLE[style];
+    const { fontSize, weight, maxWidth, height } = SYMBOL_TITLE;
     const title = document.createElement("span");
     title.textContent = m.title;
-    title.style.cssText = `position:absolute;${SYMBOL_TITLE_POSITION[m.titleSide]}box-sizing:content-box;max-width:${maxWidth}px;padding:0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:${titleColor};font-size:${fontSize}px;font-weight:${weight};line-height:${height}px;text-shadow:${SYMBOL_HALO[style]};`;
-    if (style === "strong") title.style.fontFamily = "var(--font-map-label), var(--font-sans)";
+    title.style.cssText = `position:absolute;${SYMBOL_TITLE_POSITION[m.titleSide]}box-sizing:content-box;max-width:${maxWidth}px;padding:0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-map-label),var(--font-sans);color:${titleColor};font-size:${fontSize}px;font-weight:${weight};line-height:${height}px;text-shadow:${SYMBOL_HALO};`;
     wrap.appendChild(title);
   }
   return wrap;
