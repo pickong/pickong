@@ -100,7 +100,6 @@ export function usePlacesInBounds(
  * - representativeZoom을 주면 그 줌(shared/map의 mapGridZoom)의 격자 칸마다 대표 후보
  * - null이면 범위 안의 모든 장소. 서버가 이름순 500곳까지만 돌려주므로 빽빽한 곳은 일부가 빠질 수 있습니다
  * 두 방식을 한 조회로 두어, 줌이 바뀌어 방식이 달라질 때도 새 결과가 올 때까지 이전 장소를 그대로 보여 줍니다.
- * isPlaceholderData가 true면 이전 조건의 결과입니다.
  */
 export function useSystemPlaces(
   bounds: LatLngBounds | null,
@@ -121,11 +120,7 @@ export function useSystemPlaces(
     },
     enabled: !!quantized,
   });
-  return {
-    ...result,
-    data: (quantized && result.data) || NO_SYSTEM_PLACES,
-    isPlaceholderData: !!quantized && result.isPlaceholderData,
-  };
+  return { ...result, data: (quantized && result.data) || NO_SYSTEM_PLACES };
 }
 
 /** 한 묶음에 든 장소 목록. 묶음을 열었을 때만 조회합니다. */

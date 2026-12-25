@@ -149,25 +149,28 @@ export const MyMapView = memo(function MyMapView({
   const { representative, cells: systemCells } = systemQuery.data;
 
   /**
-   * 칸마다 그릴 SYSTEM 장소. 이미 보이던 곳을 되도록 그대로 두려고 앞 화면에서 고른 장소를 기억합니다(representatives.ts).
+   * 칸마다 그릴 SYSTEM 장소. 이미 보이던 곳을 되도록 그대로 두려고 앞 화면에서 그린 장소를 기억합니다(representatives.ts).
    * 카테고리 · 표시 범위(컬렉션 선택 포함) · 검색에서 고른 장소가 바뀌면 기억을 비우고 처음부터 고릅니다.
    * 저장 · 저장 취소 · 게시물 장소 변경은 그 장소가 든 칸만 다시 고르면 되므로 비우지 않습니다.
    */
   const representativeKey = JSON.stringify([category, scope, focus?.id ?? null]);
   const [remembered, setRemembered] = useState({ key: representativeKey, ids: NOTHING_SHOWN });
   const shown = remembered.key === representativeKey ? remembered.ids : NOTHING_SHOWN;
-  const systemPlaces = useMemo(() => {
-    if (!bounds) return [];
-    const feedIds = new Set(feedInBounds.map((p) => p.id));
-    return pickRepresentatives(systemCells, {
-      bounds,
-      usable: (p) => !savedPlaceIds.has(p.id) && !feedIds.has(p.id) && (category === "ALL" || p.category === category),
-      shown,
-    });
+  const { systemPlaces, drawnIds } = useMemo(() => {
+    // 저장 · 게시물 핀으로 그리는 장소
+    const pinIds = new Set([...savedPlaceIds, ...feedInBounds.map((p) => p.id)]);
+    const systemPlaces = bounds
+      ? pickRepresentatives(systemCells, {
+          bounds,
+          usable: (p) => !pinIds.has(p.id) && (category === "ALL" || p.category === category),
+          shown,
+        })
+      : [];
+    return { systemPlaces, drawnIds: new Set([...pinIds, ...systemPlaces.map((p) => p.id)]) };
   }, [systemCells, bounds, feedInBounds, savedPlaceIds, category, shown]);
-  // 새 조건의 결과를 받기 전(이전 결과를 잠시 보여 주는 동안)에 고른 것은 기억하지 않습니다. 이전 카테고리의 장소가 계속 남기 때문입니다.
-  if (!systemQuery.isPlaceholderData && (remembered.key !== representativeKey || !sameIds(shown, systemPlaces))) {
-    setRemembered({ key: representativeKey, ids: new Set(systemPlaces.map((p) => p.id)) });
+  // 불러오는 동안에는 기억을 바꾸지 않습니다. 이전 카테고리의 결과로 고른 장소가 계속 남거나, 저장을 취소한 장소가 후보로 돌아오기 전에 잊히지 않게 합니다.
+  if (!systemQuery.isFetching && (remembered.key !== representativeKey || !sameIds(shown, drawnIds))) {
+    setRemembered({ key: representativeKey, ids: drawnIds });
   }
   /** 장소를 가져온 쿼리의 조회 결과 버전 */
   const versionOf = (system: boolean) => (system ? systemQuery.dataUpdatedAt : feedQuery.dataUpdatedAt);

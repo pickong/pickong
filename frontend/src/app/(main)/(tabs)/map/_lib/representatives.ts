@@ -6,7 +6,7 @@ export interface RepresentativeOptions {
   bounds: LatLngBounds;
   /** 지금 SYSTEM 장소로 그려도 되는지 (저장 · 게시물 핀으로 그리는 장소, 카테고리가 다른 장소는 false) */
   usable: (place: MapPlace) => boolean;
-  /** 바로 앞 화면에서 그리던 장소 id */
+  /** 바로 앞 화면에서 그리던 장소 id. 저장 · 게시물 핀으로 그리던 장소도 넣어, 저장을 취소하면 그 장소가 대표로 돌아오게 합니다 */
   shown: ReadonlySet<string>;
 }
 
@@ -31,6 +31,5 @@ export function pickRepresentatives(
   });
 }
 
-/** 고른 결과가 기억해 둔 장소와 같은지 */
-export const sameIds = (ids: ReadonlySet<string>, places: readonly MapPlace[]) =>
-  ids.size === places.length && places.every((p) => ids.has(p.id));
+export const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>
+  a.size === b.size && [...a].every((id) => b.has(id));

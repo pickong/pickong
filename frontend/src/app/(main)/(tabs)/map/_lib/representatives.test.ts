@@ -40,6 +40,12 @@ describe("pickRepresentatives", () => {
     expect(pick([[candidate("important", OUTSIDE), candidate("retail", { tier: 4 })]], { shown: new Set(["retail"]) })).toEqual(["retail"]);
   });
 
+  it("저장을 취소하면 저장 핀이던 장소가 그동안 대신 보이던 장소보다 먼저 돌아온다", () => {
+    const cell = [candidate("saved"), candidate("instead")];
+    expect(pick([cell], { usable: (p) => p.id !== "saved", shown: new Set(["saved"]) })).toEqual(["instead"]);
+    expect(pick([cell], { shown: new Set(["saved", "instead"]) })).toEqual(["saved"]);
+  });
+
   it("화면 안에 후보가 없으면 화면 바로 밖의 첫 후보를 그린다", () => {
     expect(pick([[candidate("a", OUTSIDE), candidate("b", OUTSIDE)]])).toEqual(["a"]);
   });
@@ -53,7 +59,11 @@ describe("pickRepresentatives", () => {
     const first = pickRepresentatives(cells, { bounds, usable: () => true, shown: new Set(["c"]) });
     const again = pickRepresentatives(cells, { bounds, usable: () => true, shown: new Set(first.map((p) => p.id)) });
     expect(again).toEqual(first);
-    expect(sameIds(new Set(first.map((p) => p.id)), again)).toBe(true);
-    expect(sameIds(new Set(["c"]), again)).toBe(false);
   });
+});
+
+it("sameIds: 순서와 관계없이 같은 id들인지", () => {
+  expect(sameIds(new Set(["a", "b"]), new Set(["b", "a"]))).toBe(true);
+  expect(sameIds(new Set(["a", "b"]), new Set(["a"]))).toBe(false);
+  expect(sameIds(new Set(["a"]), new Set(["b"]))).toBe(false);
 });
