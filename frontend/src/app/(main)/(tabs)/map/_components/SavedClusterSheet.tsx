@@ -6,7 +6,7 @@ import type { SavedPinCluster } from "../_lib/savedPinClusters";
 
 /**
  * 확대해도 나뉘지 않는 저장 장소 묶음(같은 건물 등)의 목록 (#437).
- * SYSTEM 묶음 목록(PlaceClusterSheet)과 달리 저장 장소는 이미 모두 받아 왔으므로 다시 불러오지 않습니다.
+ * 장소 묶음 목록(PlaceClusterSheet)과 달리 저장 장소는 이미 모두 받아 왔으므로 다시 불러오지 않습니다.
  */
 export function SavedClusterSheet({
   cluster,

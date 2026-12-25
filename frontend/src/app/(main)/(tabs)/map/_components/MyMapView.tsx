@@ -13,13 +13,12 @@ import {
   isStackedCluster,
   placeWithDisplayPhoto,
   savedPinSwatch,
-  usePlacesInBounds,
   usePinColors,
+  useSystemPlaces,
   systemPinSwatch,
   type MapPlace,
   type Place,
   type PlaceCategory,
-  type PlaceCluster,
   type SavedPlace,
 } from "@/entities/place";
 import { useFeedPlacesInBounds } from "@/entities/post";
@@ -32,10 +31,8 @@ import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button, ButtonLink } from "@/shared/ui/Button";
 import { Badge, Skeleton, Thumb } from "@/shared/ui/display";
 import { useToast } from "@/shared/ui/Toast";
-import { PlaceClusterSheet } from "../../../_components/PlaceClusterSheet";
 import { SubmitPlaceHint } from "../../../_components/SubmitPlaceHint";
 import { VisitToggleButton } from "./VisitToggleButton";
-import { findCluster, toClusterMarker } from "../../../_lib/clusterMarker";
 import {
   DEFAULT_MAP_ZOOM,
   hasBootstrappedMapGps,
@@ -54,6 +51,7 @@ import { buildingOf, COMPLEX_BUILDING_LABEL, groupComplexBuildings, type Complex
 import { layerLoadErrorMessage, mapLayers, type MapScope } from "../_lib/mapScope";
 import { POI, selectionAfterSave } from "../_lib/mapSelection";
 import { nearbyToShow, systemPlaceView, type PickedPlace } from "../_lib/nearbyToShow";
+import { pickRepresentatives, sameIds } from "../_lib/representatives";
 import { findSavedCluster, layoutSavedPins, toSavedClusterMarker, type SavedPinCluster } from "../_lib/savedPinClusters";
 import { ComplexBuildingSheet } from "./ComplexBuildingSheet";
 import { PinColorSheet } from "./PinColorSheet";
@@ -65,13 +63,15 @@ const FEED_PLACE_PIN = { colorToken: "--color-ink-sub", icon: Images } as const;
 /** 범례에 색 점으로 보여 줄 카테고리 (지금 데이터가 가장 많은 순) */
 const LEGEND_CATEGORIES: PlaceCategory[] = ["RESTAURANT", "CAFE", "SHOP"];
 
+const NOTHING_SHOWN: ReadonlySet<string> = new Set();
+
 type FocusRequest = { key: string; position: LatLng; keepZoom?: boolean; bounds?: LatLngBounds } | null;
 
 /**
  * 내 지도 (지도 우선형). 그리는 핀은 지도 표시 범위(#300)를 따릅니다.
- * - 내 장소(찜콩한 장소): 카테고리 아이콘 핀 (색은 방문 상태별 저장 핀 색, 기타는 빈 원). 숫자는 묶음 핀에만 씀. SYSTEM 장소와 같은 격자 · 줌 기준으로 묶고(#437), 화면 밖 핀은 그리지 않음
+ * - 내 장소(찜콩한 장소): 카테고리 아이콘 핀 (색은 방문 상태별 저장 핀 색, 기타는 빈 원). 숫자는 묶음 핀에만 씀. SYSTEM 대표 장소와 같은 격자 · 줌 기준으로 묶고(#437), 화면 밖 핀은 그리지 않음
  * - 게시물 장소(내가 볼 수 있는 게시물에 올라간 장소): MINE_AND_FEED · ALL에서 사진 아이콘 원
- * - SYSTEM 장소: ALL에서만, 줌 규칙(12 이상, 12~16 묶음)에 따라 카테고리 색 원
+ * - SYSTEM 장소: ALL에서만, 줌 규칙에 따라 카테고리 색 원. 12~16은 격자 칸마다 대표 한 곳과 이름표, 17 이상은 전부
  * 내 장소와 겹치는 게시물 · SYSTEM 장소는 내 장소 핀으로만 그립니다.
  * 세션 최초 진입 때만 GPS로 중심을 잡고, 이후 재진입은 마지막 카메라(중심·줌)를 복원합니다.
  * 장소를 누르면 지도가 그 핀으로 옮겨지고(카드에 가리지 않게), 아래에 작은 요약 카드가 뜹니다.
@@ -103,13 +103,9 @@ export const MyMapView = memo(function MyMapView({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /**
    * 고른 주변 장소와, 고를 때 SYSTEM 장소였는지 · 그때의 조회 결과 버전.
-   * 지도를 옮기거나 축소해 묶음에 들어가도 선택을 유지하고, 공개 지도 장소는 다시 불러온 목록이 오면 버립니다(아래 pickedPoi).
+   * 지도를 옮기거나 축소해 대표에서 빠져도 선택을 유지하고, 공개 지도 장소는 다시 불러온 목록이 오면 버립니다(아래 pickedPoi).
    */
   const [picked, setPicked] = useState<{ place: MapPlace; system: boolean; version: number } | null>(null);
-  /** 목록으로 열어 둔 묶음 (확대해도 나뉘지 않는 묶음) */
-  const [openCluster, setOpenCluster] = useState<PlaceCluster | null>(null);
-  /** 열어 둔 묶음이 SYSTEM 장소 묶음인지 (목록을 같은 출처 조건으로 다시 불러옵니다) */
-  const [openClusterSystem, setOpenClusterSystem] = useState(false);
   /** 목록으로 열어 둔 복합 건물 (같은 주소 · 좌표의 여러 장소) */
   const [openBuilding, setOpenBuilding] = useState<ComplexBuilding | null>(null);
   /** 목록으로 열어 둔 저장 장소 묶음 (확대해도 나뉘지 않는 묶음, #437) */
@@ -138,25 +134,41 @@ export const MyMapView = memo(function MyMapView({
   const [gpsBootRetrying, setGpsBootRetrying] = useState(false);
 
   // 표시 범위에 없는 층은 범위를 넘기지 않아 조회하지 않습니다 (#300).
-  // 게시물 장소는 묶지 않고, SYSTEM 장소는 충분히 확대했을 때만 조회합니다.
+  // SYSTEM 장소는 충분히 확대했을 때만 조회합니다.
   const zoom = bootCamera?.zoom ?? DEFAULT_MAP_ZOOM;
   const layers = mapLayers(scope, settingsReady);
   const feedQuery = useFeedPlacesInBounds(layers.feed ? bounds : null, category);
-  // 줌별 SYSTEM 장소 모습: 11 이하 숨김 · 12~16 화면 격자 묶음 · 17 이상 전부 (#255)
+  // 줌별 SYSTEM 장소 모습: 11 이하 숨김 · 12~16 격자 칸마다 대표 한 곳 · 17 이상 전부 (#255)
   const systemView = layers.system && bounds ? systemPlaceView(zoom) : "hidden";
   const systemEnabled = systemView !== "hidden";
-  // 저장한 장소는 저장 핀으로 그리므로 SYSTEM 묶음 개수에서 뺍니다(묶음 안에 무엇이 들었는지는 서버만 압니다).
-  const systemQuery = usePlacesInBounds(systemEnabled ? bounds : null, category, {
-    system: true,
-    excludeSaved: true,
-    cluster: systemView === "cluster",
-    zoom: mapGridZoom(zoom),
-  });
+  const systemQuery = useSystemPlaces(systemEnabled ? bounds : null, category, systemView === "representative" ? mapGridZoom(zoom) : null);
   // 조회 실패: 실패한 층은 빈 목록으로 그리고(내 장소 핀은 그대로) 지도 위에 안내 + 다시 시도
   const layerError = layerLoadErrorMessage({ feed: feedQuery.isError, system: systemQuery.isError });
   const feedPlaces = feedQuery.data;
-  const feedInBounds = useMemo(() => ({ places: feedPlaces.map((fp) => fp.place), clusters: [] }), [feedPlaces]);
-  const systemInBounds = systemQuery.data;
+  const feedInBounds = useMemo(() => feedPlaces.map((fp) => fp.place), [feedPlaces]);
+  const { representative, cells: systemCells } = systemQuery.data;
+
+  /**
+   * 칸마다 그릴 SYSTEM 장소. 이미 보이던 곳을 되도록 그대로 두려고 앞 화면에서 고른 장소를 기억합니다(representatives.ts).
+   * 카테고리 · 표시 범위(컬렉션 선택 포함) · 검색에서 고른 장소가 바뀌면 기억을 비우고 처음부터 고릅니다.
+   * 저장 · 저장 취소 · 게시물 장소 변경은 그 장소가 든 칸만 다시 고르면 되므로 비우지 않습니다.
+   */
+  const representativeKey = JSON.stringify([category, scope, focus?.id ?? null]);
+  const [remembered, setRemembered] = useState({ key: representativeKey, ids: NOTHING_SHOWN });
+  const shown = remembered.key === representativeKey ? remembered.ids : NOTHING_SHOWN;
+  const systemPlaces = useMemo(() => {
+    if (!bounds) return [];
+    const feedIds = new Set(feedInBounds.map((p) => p.id));
+    return pickRepresentatives(systemCells, {
+      bounds,
+      usable: (p) => !savedPlaceIds.has(p.id) && !feedIds.has(p.id) && (category === "ALL" || p.category === category),
+      shown,
+    });
+  }, [systemCells, bounds, feedInBounds, savedPlaceIds, category, shown]);
+  // 새 조건의 결과를 받기 전(이전 결과를 잠시 보여 주는 동안)에 고른 것은 기억하지 않습니다. 이전 카테고리의 장소가 계속 남기 때문입니다.
+  if (!systemQuery.isPlaceholderData && (remembered.key !== representativeKey || !sameIds(shown, systemPlaces))) {
+    setRemembered({ key: representativeKey, ids: new Set(systemPlaces.map((p) => p.id)) });
+  }
   /** 장소를 가져온 쿼리의 조회 결과 버전 */
   const versionOf = (system: boolean) => (system ? systemQuery.dataUpdatedAt : feedQuery.dataUpdatedAt);
   /**
@@ -251,19 +263,22 @@ export const MyMapView = memo(function MyMapView({
 
   const nearby = useMemo(
     () =>
-      nearbyToShow(feedInBounds, systemInBounds.places, {
+      nearbyToShow(feedInBounds, systemPlaces, {
         mineOnly: scope === "MINE_ONLY",
         savedPlaceIds,
         category,
         picked: pickedPoi,
         focus,
-        systemClusters: systemInBounds.clusters,
       }),
-    [feedInBounds, systemInBounds, scope, savedPlaceIds, category, pickedPoi, focus],
+    [feedInBounds, systemPlaces, scope, savedPlaceIds, category, pickedPoi, focus],
   );
   const pois = nearby.places;
   // 주소와 좌표가 모두 같은 장소들은 복합 건물 하나로 그립니다 (확대해도 나뉘지 않으므로)
-  const complex = useMemo(() => groupComplexBuildings(pois), [pois]);
+  // 줌 12~16의 대표 장소는 개수 배지 없이 그 장소로만 그립니다. 게시물 장소끼리는 그대로 묶습니다
+  const complex = useMemo(
+    () => groupComplexBuildings(pois, representative ? nearby.systemIds : undefined),
+    [pois, representative, nearby.systemIds],
+  );
 
   // 찜콩한 핀도 SYSTEM 핀과 같은 기준으로 묶고, 화면 밖 핀은 그리지 않습니다(#437). 선택한 핀은 묶지 않습니다.
   const keepSavedIds = useMemo(() => new Set(selectedId && !selectedId.startsWith(POI) ? [selectedId] : []), [selectedId]);
@@ -272,11 +287,10 @@ export const MyMapView = memo(function MyMapView({
   // 렌더링마다 배열이 새로 생기면 지도가 매번 모든 마커를 비교하므로, 내용이 바뀔 때만 만듭니다.
   const markers = useMemo<MapMarker[]>(
     () => [
-      ...nearby.clusters.map(toClusterMarker),
-      // SYSTEM 장소는 카테고리 색 · 아이콘 원, 게시물 장소는 사진 아이콘 원 (#300)
+      // SYSTEM 장소는 카테고리 색 · 아이콘 원(대표 장소는 이름표도), 게시물 장소는 사진 아이콘 원 (#300)
       ...complex.singles.map((p): MapMarker =>
         nearby.systemIds.has(p.id)
-          ? { id: POI + p.id, position: p.location, title: p.name, tone: "place", appearance: categoryPin(p.category, pinColors.system) }
+          ? { id: POI + p.id, position: p.location, title: p.name, tone: "place", appearance: categoryPin(p.category, pinColors.system), alwaysShowTitle: representative }
           : { id: POI + p.id, position: p.location, title: p.name, tone: "place", appearance: FEED_PLACE_PIN },
       ),
       // 복합 건물: 둥근 사각형 + 건물 아이콘, 배지는 장소 수
@@ -293,7 +307,7 @@ export const MyMapView = memo(function MyMapView({
         pinColor: savedPinSwatch(pinColors.saved, s.visitStatus),
       })),
     ],
-    [nearby.clusters, nearby.systemIds, complex, savedLayout, pinColors],
+    [nearby.systemIds, representative, complex, savedLayout, pinColors],
   );
 
   // 공개 장소를 찜콩하면 공개 핀에서 빠지고 내 찜콩 핀이 되므로, 선택도 내 찜콩 장소로 옮겨 카드를 닫지 않습니다 (#548)
@@ -313,7 +327,7 @@ export const MyMapView = memo(function MyMapView({
   };
 
   // 핀을 누르면 선택하고, 카드에 가리지 않도록 지도를 그 핀으로 옮깁니다 (축척은 그대로). 같은 핀을 다시 누르면 선택 해제
-  // 숫자 원(묶음)을 누르면 그 범위로 확대하고, 확대해도 나뉘지 않으면 목록을 엽니다.
+  // 숫자 원(저장 장소 묶음)을 누르면 그 범위로 확대하고, 확대해도 나뉘지 않으면 목록을 엽니다.
   const select = (id: string) => {
     // 복합 건물을 누르면 그 건물의 장소 목록을 엽니다.
     const building = findBuilding(complex.buildings, id);
@@ -322,22 +336,12 @@ export const MyMapView = memo(function MyMapView({
       setOpenBuilding(building);
       return;
     }
-    // 저장 장소 묶음: SYSTEM 묶음과 같게 그 범위로 확대하고, 확대해도 나뉘지 않으면 목록을 엽니다.
+    // 저장 장소 묶음: 그 범위로 확대하고, 확대해도 나뉘지 않으면 목록을 엽니다.
     const savedCluster = findSavedCluster(savedLayout.clusters, id);
     if (savedCluster) {
       clearSelection();
       if (isStackedCluster(savedCluster)) setOpenSavedCluster(savedCluster);
       else setMapFocus({ key: `saved-cluster:${savedCluster.id}:${Date.now()}`, position: savedCluster.location, bounds: savedCluster.bounds });
-      return;
-    }
-    const cluster = findCluster(nearby.clusters, id);
-    if (cluster) {
-      clearSelection();
-      if (isStackedCluster(cluster)) {
-        setOpenCluster(cluster);
-        setOpenClusterSystem(systemInBounds.clusters.includes(cluster));
-      }
-      else setMapFocus({ key: `cluster:${cluster.id}:${Date.now()}`, position: cluster.location, bounds: cluster.bounds });
       return;
     }
     if (id === selectedId) {
@@ -361,14 +365,12 @@ export const MyMapView = memo(function MyMapView({
     setMapFocus({ key: `tap:${s.id}:${Date.now()}`, position: s.place.location, keepZoom: true });
   };
 
-  /** 묶음 · 복합 건물 목록에서 장소를 고릅니다. 저장한 장소면 그 핀을 선택합니다. */
+  /** 복합 건물 목록에서 장소를 고릅니다. 저장한 장소면 그 핀을 선택합니다. */
   const selectFromList = (place: MapPlace) => {
     const mine = saved.find((s) => s.place.id === place.id);
-    setOpenCluster(null);
     setOpenBuilding(null);
     setSelectedId(mine ? mine.id : POI + place.id);
-    // 묶음 목록은 그 묶음의 출처(SYSTEM 묶음인지)를, 복합 건물은 지도에 그린 장소의 출처를 따릅니다.
-    const system = nearby.systemIds.has(place.id) || (!!openCluster && openClusterSystem);
+    const system = nearby.systemIds.has(place.id);
     setPicked(mine ? null : { place, system, version: versionOf(system) });
     setExpanded(false);
     setMapFocus({ key: `tap:${place.id}:${Date.now()}`, position: place.location, keepZoom: true });
@@ -431,15 +433,23 @@ export const MyMapView = memo(function MyMapView({
                   />
                 ))}
               </span>
-              카테고리별 장소 (확대하면 보여요)
+              카테고리별 장소 (확대하면 더 보여요)
             </p>
             <p className="flex items-center gap-1.5 text-ink-sub">
               <span className="size-2.5 rounded-[3px] border border-white bg-pin-complex" aria-hidden />
               {COMPLEX_BUILDING_LABEL} (한 건물에 여러 장소)
             </p>
             <p className="flex items-center gap-1.5 text-ink-sub">
-              <span className="inline-flex size-4 items-center justify-center rounded-full bg-ink text-[9px] font-bold text-bg">9</span>
-              모여 있는 장소 수
+              <span
+                className="inline-flex size-4 items-center justify-center rounded-full text-[9px] font-bold"
+                style={{
+                  backgroundColor: `var(${savedPinSwatch(pinColors.saved, "WANT_TO_GO").colorToken})`,
+                  color: `var(${savedPinSwatch(pinColors.saved, "WANT_TO_GO").textColorToken})`,
+                }}
+              >
+                9
+              </span>
+              내가 저장한 곳이 모여 있는 수
             </p>
             <p className="flex items-center gap-1.5 text-ink-sub">
               <span className="size-2.5 rounded-full border border-white bg-map-me" /> 내 위치
@@ -581,15 +591,6 @@ export const MyMapView = memo(function MyMapView({
       <ComplexBuildingSheet building={openBuilding} onClose={() => setOpenBuilding(null)} onSelect={selectFromList} />
 
       <SavedClusterSheet cluster={openSavedCluster} onClose={() => setOpenSavedCluster(null)} onSelect={selectSavedFromList} />
-
-      <PlaceClusterSheet
-        cluster={openCluster}
-        category={category}
-        system={openClusterSystem}
-        excludeSaved={openClusterSystem}
-        onClose={() => setOpenCluster(null)}
-        onSelect={selectFromList}
-      />
 
       <BottomSheet open={addOpen} onClose={() => setAddOpen(false)} title="장소 추가하기">
         <div className="space-y-2 pb-[calc(8px+env(safe-area-inset-bottom))]">

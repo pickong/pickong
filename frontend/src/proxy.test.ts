@@ -28,6 +28,9 @@ it("선택적 회원 지도 모드는 URL 힌트 없이 지도 GET · 장소 검
   // 장소 검색은 상세와 같이 백엔드로: 검색 결과(백엔드 id)를 눌러 여는 상세도 백엔드라야 하기 때문 (#430)
   expect(rewrite("/api/v1/places/search?q=test&lat=37.5&lng=127")).toBe(backend + "/api/v1/places/search?q=test&lat=37.5&lng=127");
   expect(rewrite("/api/v1/places/search", "POST")).toBeNull();
+  // 지도 대표 장소도 지도 조회와 같은 백엔드로 (common 5.32)
+  expect(rewrite("/api/v1/places/representatives?bbox=1,2,3,4&zoom=14")).toBe(backend + "/api/v1/places/representatives?bbox=1,2,3,4&zoom=14");
+  expect(rewrite("/api/v1/places/representatives", "POST")).toBeNull();
   expect(rewrite("/api/v1/places/p42")).toBeNull();
   expect(rewrite(detail, "POST")).toBeNull();
 });
@@ -101,6 +104,7 @@ it("기본 설정은 기존 회원 지도·상세·저장 라우팅을 유지합
   expect(rewrite(list)).toBeNull();
   expect(rewrite(detail)).toBeNull();
   expect(rewrite("/api/v1/places/search?q=test")).toBeNull();
+  expect(rewrite("/api/v1/places/representatives?bbox=1,2,3,4&zoom=14")).toBeNull();
   expect(rewrite(saved, "POST")).toBeNull();
 });
 

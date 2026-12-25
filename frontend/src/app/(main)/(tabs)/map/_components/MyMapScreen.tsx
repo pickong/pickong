@@ -14,7 +14,7 @@ import { SearchInput } from "@/shared/ui/form";
 import { PageHeader } from "@/shared/ui/layout";
 import { useToast } from "@/shared/ui/Toast";
 import { useMapSettings, useSaveMapSettings } from "../_api/mapSettingsApi";
-import { EMPTY_FILTER, filterSavedPlaces, isCollectionSelected, type SavedPlaceFilter } from "../_lib/filterSavedPlaces";
+import { EMPTY_FILTER, filterSavedPlaces, isCollectionSelected, withPickedPlace, type SavedPlaceFilter } from "../_lib/filterSavedPlaces";
 import {
   DEFAULT_MAP_SCOPE,
   MAP_SETTINGS_LOAD_ERROR,
@@ -92,6 +92,7 @@ export function MyMapScreen() {
   const filterQuery = savedOnly ? query : "";
   const effective = useMemo(() => ({ ...filter, query: filterQuery }), [filter, filterQuery]);
   const filtered = useMemo(() => filterSavedPlaces(saved ?? [], effective), [saved, effective]);
+  const savedOnMap = useMemo(() => withPickedPlace(filtered, saved ?? [], picked?.id ?? null), [filtered, saved, picked]);
   const savedPlaceIds = useMemo(() => new Set((saved ?? []).map((s) => s.place.id)), [saved]);
   const set = (patch: Partial<SavedPlaceFilter>) => setFilter((f) => ({ ...f, ...patch }));
   // 칩 줄(CollectionChips)이 검색어 입력마다 다시 그리지 않도록 고정합니다.
@@ -174,7 +175,7 @@ export function MyMapScreen() {
           ) : isError ? (
             <ErrorState message={errorMessage(error)} onRetry={() => refetch()} />
           ) : view === "map" ? (
-            <MyMapView saved={filtered} savedPlaceIds={savedPlaceIds} category={filter.category} focus={picked} scope={mapScopeToDraw(scope, collectionSelected)} settingsReady={settingsReady} />
+            <MyMapView saved={savedOnMap} savedPlaceIds={savedPlaceIds} category={filter.category} focus={picked} scope={mapScopeToDraw(scope, collectionSelected)} settingsReady={settingsReady} />
           ) : (
             <SavedListView saved={filtered} total={saved.length} filter={effective} onFilter={set} />
           )}

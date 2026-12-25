@@ -48,6 +48,11 @@ describe("planMarkers", () => {
     expect(ids(plans.filter((p) => p.showTitle))).toEqual(["mine", "s3"]);
   });
 
+  it("alwaysShowTitle이면 고르지 않은 카테고리 원도 이름표를 보여 준다", () => {
+    const plans = planMarkers([{ ...place("a"), alwaysShowTitle: true }, place("b")], null);
+    expect(ids(plans.filter((p) => p.showTitle))).toEqual(["a"]);
+  });
+
   it("이름이 없으면 선택해도 이름표를 보여 주지 않는다", () => {
     expect(planMarkers([{ id: "a", position: { lat: 37.5, lng: 127 } }], "a")[0].showTitle).toBe(false);
   });

@@ -29,6 +29,8 @@ export interface MapMarker {
   label?: string;
   /** 핀 아래 작은 이름표 */
   title?: string;
+  /** 강조 핀이 아니어도 이름표를 늘 보여 줍니다 (기본은 선택했을 때만) */
+  alwaysShowTitle?: boolean;
   tone?: MarkerTone;
   /** tone이 place일 때의 색 · 아이콘 */
   appearance?: MarkerAppearance;

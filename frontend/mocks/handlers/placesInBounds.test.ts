@@ -38,8 +38,8 @@ describe("지도 범위 조회 mock", () => {
   const save = (place: PlaceRow, ownerId: string) =>
     db.savedPlaces.push({ ...db.savedPlaces[0], id: `s-${place.id}`, ownerId, placeId: place.id, photo: null } as SavedPlaceRow);
 
-  const get = async (query: Record<string, string>) => {
-    const response = await fetch(`${base}/api/v1/places?${new URLSearchParams(query)}`);
+  const get = async (query: Record<string, string>, path = "/places") => {
+    const response = await fetch(`${base}/api/v1${path}?${new URLSearchParams(query)}`);
     return { status: response.status, json: await response.json() };
   };
 
@@ -53,6 +53,17 @@ describe("지도 범위 조회 mock", () => {
     expect((await get({ ...query, excludeSaved: "true" })).json.clusters[0].count).toBe(2);
     const list = await get({ ...query, excludeSaved: "true", cluster: "false" });
     expect(list.json.places.map((p: { id: string }) => p.id).sort()).toEqual([`${PREFIX}nobody`, `${PREFIX}other`]);
+  });
+
+  it("대표 장소는 칸마다 id 순으로 5곳까지, 저장한 장소를 빼고 돌려준다", async () => {
+    for (const n of [7, 6, 5, 4, 3, 2, 1]) add(`r${n}`, 130.001, 35.011);
+    save(db.places.find((p) => p.id === `${PREFIX}r1`)!, ME_ID);
+    add("화면 밖 옆 칸", 130.02, 35.011);
+    const { status, json } = await get({ bbox: "130.001,35.011,130.002,35.012", zoom: "12" }, "/places/representatives");
+    expect(status).toBe(200);
+    expect(json.cells.map((c: { places: { id: string }[] }) => c.places.map((p) => p.id.slice(PREFIX.length)))).toEqual([["r2", "r3", "r4", "r5", "r6"]]);
+    expect(json.cells[0].places[0]).toMatchObject({ lat: 35.011, lng: 130.001, tier: 1 });
+    expect((await get({ bbox: "130,35,130.01,35.01" }, "/places/representatives")).status).toBe(400);
   });
 
   it("zoom이 11~21 정수가 아니면 400", async () => {
