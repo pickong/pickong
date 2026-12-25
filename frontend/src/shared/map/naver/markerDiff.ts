@@ -37,7 +37,7 @@ export function planMarkers(markers: readonly MapMarker[], selectedId: string | 
     const showTitle =
       !!marker.title &&
       marker.tone !== "cluster" &&
-      (selected || (isPin(marker) && pinCount <= MAX_PINS_WITH_TITLE));
+      (selected || !!marker.alwaysShowTitle || (isPin(marker) && pinCount <= MAX_PINS_WITH_TITLE));
 
     return {
       key: JSON.stringify([marker.id, order]),

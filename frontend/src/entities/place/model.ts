@@ -51,6 +51,20 @@ export interface PlacesInBounds {
   clusters: PlaceCluster[];
 }
 
+/** 지도 한 칸에 보여 줄 장소 후보. 칸 안에서는 먼저 보여 줄 순서대로입니다 */
+export interface PlaceCandidate {
+  place: MapPlace;
+  /** 서비스가 정한 중요도 등급. 작을수록 먼저. 인기 순위가 아닙니다 */
+  tier: number;
+}
+
+/** 지도에 그릴 SYSTEM 장소: 칸마다 후보를 담고, 화면이 칸마다 한 곳을 그립니다 */
+export interface SystemPlaces {
+  /** 칸마다 대표 후보를 받았는지. false면 모든 장소이고 한 칸에 한 곳씩입니다 */
+  representative: boolean;
+  cells: PlaceCandidate[][];
+}
+
 /** 공개 지도 GET은 회원별 저장·방문이나 상세 정보를 제공하지 않습니다. */
 export interface PublicMapPlace {
   publicSummary: true;

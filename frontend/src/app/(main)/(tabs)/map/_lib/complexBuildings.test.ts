@@ -76,6 +76,15 @@ describe("groupComplexBuildings", () => {
   });
 });
 
+describe("groupComplexBuildings의 keepSingle", () => {
+  it("대표 장소는 같은 건물에 다른 장소가 있어도 묶지 않고, 나머지끼리는 묶는다", () => {
+    const list = ["rep1", "rep2", "feed1", "feed2"].map((id) => place(id, "문정로 96"));
+    const { singles, buildings } = groupComplexBuildings(list, new Set(["rep1", "rep2"]));
+    expect(ids(singles)).toEqual(["rep1", "rep2"]);
+    expect(buildings.map((b) => ids(b.places))).toEqual([["feed1", "feed2"]]);
+  });
+});
+
 describe("filterBuildingPlaces", () => {
   const named = (id: string, name: string, category: string | null) => ({ ...place(id, "문정로 96"), name, category }) as MapPlace;
   const list = [named("a", "Blue Bottle", "CAFE"), named("b", "을지면옥", "RESTAURANT"), named("c", "카페 노티드", "SHOP")];

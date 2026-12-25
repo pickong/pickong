@@ -1,9 +1,9 @@
 import { http } from "@/shared/api/http";
 import type { LatLng, LatLngBounds } from "@/shared/lib/geo";
-import type { AddressSearchResult, MapPlace, PlaceCategory, PlacesInBounds, SavedPlace, SavedPlacePhoto, SavedPlaceSourceType, SaveResult, VisitStatus } from "../model";
+import type { AddressSearchResult, MapPlace, PlaceCandidate, PlaceCategory, PlacesInBounds, SavedPlace, SavedPlacePhoto, SavedPlaceSourceType, SaveResult, VisitStatus } from "../model";
 import type { PinColors } from "../pinColors";
-import type { AddressLocationDto, AddressSearchDto, PinColorsDto, PinColorsUpdateDto, PlaceDetailDto, PlaceDto, PlacesInBoundsDto, SavedPlaceDto, SavedPlacePhotoDto } from "./dto";
-import { toAddressSearchResult, toPlace, toPlaceDetail, toPinColors, toPlacesInBounds, toSavedPlace, toSavedPlacePhoto } from "./mapper";
+import type { AddressLocationDto, AddressSearchDto, PinColorsDto, PinColorsUpdateDto, PlaceDetailDto, PlaceDto, PlacesInBoundsDto, RepresentativePlacesDto, SavedPlaceDto, SavedPlacePhotoDto } from "./dto";
+import { toAddressSearchResult, toPlace, toPlaceDetail, toPinColors, toPlacesInBounds, toRepresentativeCells, toSavedPlace, toSavedPlacePhoto } from "./mapper";
 
 /**
  * POST /places 내 장소 만들기 (#312). 내 장소는 항상 비공개라 공개 범위를 보내지 않고,
@@ -72,6 +72,16 @@ export const placeApi = {
     toPlacesInBounds(
       await http.get<PlacesInBoundsDto>("/places", { query: { ...boundsQuery(b, filter), cluster: "false" }, signal }),
     ).places,
+  /**
+   * 지도를 축소했을 때 보여 줄 SYSTEM 대표 장소 (common 5.32). 격자 칸마다 후보를 순서대로 돌려주고, 내가 저장한 장소는 빠집니다.
+   * zoom: 칸 크기를 정하는 화면 줌(mapGridZoom)
+   */
+  representatives: async (
+    b: LatLngBounds,
+    { category, zoom }: { category: PlaceCategory | null; zoom: number },
+    signal?: AbortSignal,
+  ): Promise<PlaceCandidate[][]> =>
+    toRepresentativeCells(await http.get<RepresentativePlacesDto>("/places/representatives", { query: { ...boundsQuery(b, { category }), zoom }, signal })),
   /** 내 장소를 만들고 내 지도에 저장합니다. 응답의 savedPlaceId는 저장 목록에서도 찾을 수 있어 쓰지 않습니다. */
   createCustom: async (input: CreateCustomPlaceInput) => toPlace(await http.post<PlaceDto & { savedPlaceId?: string }>("/places", input)),
 };
