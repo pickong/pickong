@@ -3,11 +3,24 @@
 import { Minus, Plus, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/shared/lib/cn";
-import type { LatLng, LatLngBounds, MapMarker } from "../types";
+import type { LatLng, LatLngBounds, MapMarker, MarkerTitleSide } from "../types";
 import { naverMapGlOptions, shouldUseNaverGl } from "./config";
 import { clampNaverZoom, fromNaverBounds, metersPerPixelToZoom, toNaverBounds, toNaverLatLng } from "./convert";
 import { loadNaverSdk } from "./loadNaverSdk";
 import { diffMarkers, markerIcon, markerIconKey, planMarkers, type MarkerPlan } from "./markerDiff";
+import {
+  clusterDiameter,
+  estimateMarkerSize,
+  markerAnchorY,
+  pinDiameter,
+  placeDiameter,
+  SYMBOL_FONT_SIZE,
+  SYMBOL_ICON_SIZE,
+  SYMBOL_TITLE_GAP,
+  SYMBOL_TITLE_HEIGHT,
+  SYMBOL_TITLE_MAX_WIDTH,
+  SYMBOL_TOUCH_SIZE,
+} from "./markerSize";
 
 const DEFAULT_CENTER: LatLng = { lat: 37.5446, lng: 127.0525 };
 const USE_GL = shouldUseNaverGl();
@@ -298,7 +311,7 @@ export function NaverMapView({
       return value;
     };
     for (const plan of add) {
-      const { marker: m, selected } = plan;
+      const { marker: m } = plan;
       const size = estimateMarkerSize(plan);
       const marker = new naver.maps.Marker({
         map,
@@ -309,7 +322,7 @@ export function NaverMapView({
           anchor: new naver.maps.Point(size.w / 2, markerAnchorY(plan, size.h)),
         },
         title: m.title,
-        zIndex: selected ? 3 : m.tone === "poi" || m.tone === "place" ? 1 : 2,
+        zIndex: markerZIndex(plan),
         clickable: true,
       });
       const listener = naver.maps.Event.addListener(marker, "click", () => {
@@ -347,7 +360,7 @@ export function NaverMapView({
         anchor: new naver.maps.Point(size / 2, size / 2),
       },
       title: "내 위치",
-      zIndex: 4,
+      zIndex: USER_LOCATION_Z,
       clickable: false,
     });
   }, [userLocation, status]);
@@ -524,48 +537,25 @@ function createUserLocationElement(): HTMLElement {
   return wrap;
 }
 
-/** place 마커 원의 지름 · 아이콘 크기 (선택하면 크게, 색은 그대로) */
-const PLACE_DIAMETER = 24;
-const PLACE_SELECTED_DIAMETER = 32;
+/** place 마커 원과 일반 핀 안의 아이콘 크기 (선택하면 크게) */
 const PLACE_ICON_SIZE = 14;
 const PLACE_SELECTED_ICON_SIZE = 18;
-/** 일반 핀(28px, 선택 36px) 안의 아이콘 크기 */
 const PIN_ICON_SIZE = 14;
 const PIN_SELECTED_ICON_SIZE = 18;
 
-const placeDiameter = (selected: boolean) => (selected ? PLACE_SELECTED_DIAMETER : PLACE_DIAMETER);
-
-/** 마커 기준점의 세로 위치: 점 · 원은 원의 가운데, 핀은 아래 끝 */
-function markerAnchorY({ marker: m, selected }: MarkerPlan, height: number): number {
-  if (m.tone === "place") return placeDiameter(selected) / 2;
-  return m.tone === "poi" || m.tone === "cluster" ? height / 2 : height;
+/** 겹칠 때 위에 그리는 순서: 고른 마커 > onTop > 핀 · 묶음 > 원 · 점 > 작은 아이콘. 내 위치(USER_LOCATION_Z)가 가장 위 */
+const USER_LOCATION_Z = 40;
+function markerZIndex({ marker: m, selected }: MarkerPlan): number {
+  if (selected) return 30;
+  if (m.onTop) return 25;
+  if (m.tone === "symbol") return 5;
+  return m.tone === "poi" || m.tone === "place" ? 10 : 20;
 }
 
 /** 숨겨 둔 아이콘 원본에서 SVG를 복제합니다. 없으면 null */
 function cloneMarkerIcon(sprite: HTMLElement | null, key: string): SVGElement | null {
   const source = sprite?.querySelector(`[data-marker-icon="${CSS.escape(key)}"] svg`);
   return source ? (source.cloneNode(true) as SVGElement) : null;
-}
-
-function estimateMarkerSize({ marker: m, selected, showTitle }: MarkerPlan): { w: number; h: number } {
-  if (m.tone === "place") {
-    const d = placeDiameter(selected);
-    return { w: showTitle ? 96 : d, h: d + (showTitle ? 16 : 0) };
-  }
-  if (m.tone === "poi") {
-    return { w: 28, h: showTitle ? 36 : 20 };
-  }
-  if (m.tone === "cluster") {
-    const d = clusterDiameter(m);
-    return { w: d, h: d };
-  }
-  const pin = selected ? 36 : 28;
-  return { w: Math.max(pin, showTitle ? 96 : pin), h: pin + (showTitle ? 16 : 0) };
-}
-
-/** 묶음 원의 지름: 글자가 길수록 크게 */
-function clusterDiameter(m: MapMarker): number {
-  return 24 + Math.min(m.label?.length ?? 0, 4) * 4;
 }
 
 interface MarkerColors {
@@ -592,6 +582,10 @@ function createMarkerElement(
   { iconFor, colorOf }: { iconFor: (key: string) => SVGElement | null; colorOf: (token: string) => string },
 ): HTMLElement {
   const { primary, primaryDeep, onPrimary, ink, inkFaint } = colors;
+  if (m.tone === "symbol") {
+    const key = markerIconKey(m);
+    return symbolElement(m, showTitle, m.appearance ? colorOf(m.appearance.colorToken) : inkFaint, key ? iconFor(key) : null);
+  }
   const wrap = document.createElement("div");
   wrap.style.cssText =
     "display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer;";
@@ -651,7 +645,7 @@ function createMarkerElement(
   }
 
   const pin = document.createElement("span");
-  const size = selected ? 36 : 28;
+  const size = pinDiameter(selected);
   let bg = primary;
   let color = onPrimary;
   if (m.tone === "muted") {
@@ -691,6 +685,45 @@ function createMarkerElement(
   wrap.appendChild(pin);
 
   if (m.title && showTitle) wrap.appendChild(titleEl(m.title, ink));
+  return wrap;
+}
+
+/** 이름표를 아이콘의 어느 쪽에 붙일지. 폭을 몰라도 되도록 누르는 영역(정사각형)의 가운데를 기준으로 둡니다. 3px은 흰 외곽선이 잘리지 않게 둔 좌우 여백 */
+const SYMBOL_TITLE_OFFSET = `calc(50% + ${SYMBOL_ICON_SIZE / 2 + SYMBOL_TITLE_GAP}px)`;
+const SYMBOL_TITLE_POSITION: Record<MarkerTitleSide, string> = {
+  right: `left:${SYMBOL_TITLE_OFFSET};top:50%;margin-left:-3px;transform:translateY(-50%);`,
+  left: `right:${SYMBOL_TITLE_OFFSET};top:50%;margin-right:-3px;transform:translateY(-50%);`,
+  top: `bottom:${SYMBOL_TITLE_OFFSET};left:50%;transform:translateX(-50%);`,
+  bottom: `top:${SYMBOL_TITLE_OFFSET};left:50%;transform:translateX(-50%);`,
+};
+/** 배경 상자 없이도 도로 · 건물 위에서 읽히도록 글자 둘레에 두르는 얇은 흰 선 */
+const SYMBOL_HALO = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]
+  .map(([x, y]) => `${x}px ${y}px 0 #fff`)
+  .concat("0 0 3px #fff")
+  .join(",");
+
+/** 배경 지도에 섞이는 작은 아이콘과 이름. 보이는 아이콘보다 넓은 투명한 영역까지 누를 수 있습니다. */
+function symbolElement(m: MapMarker, showTitle: boolean, color: string, icon: SVGElement | null): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.style.cssText = `position:relative;width:${SYMBOL_TOUCH_SIZE}px;height:${SYMBOL_TOUCH_SIZE}px;display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;color:${color};`;
+  if (icon) {
+    icon.setAttribute("width", String(SYMBOL_ICON_SIZE));
+    icon.setAttribute("height", String(SYMBOL_ICON_SIZE));
+    // 같은 아이콘을 굵은 흰 선으로 밑에 깔아 외곽선을 만듭니다 (filter보다 그리는 비용이 작음)
+    const halo = icon.cloneNode(true) as SVGElement;
+    halo.setAttribute("stroke", "#fff");
+    halo.setAttribute("stroke-width", "6");
+    halo.style.cssText = "position:absolute;overflow:visible;";
+    icon.setAttribute("stroke-width", "2.5");
+    icon.style.cssText = "position:relative;";
+    wrap.append(halo, icon);
+  }
+  if (m.title && m.titleSide && showTitle) {
+    const title = document.createElement("span");
+    title.textContent = m.title;
+    title.style.cssText = `position:absolute;${SYMBOL_TITLE_POSITION[m.titleSide]}box-sizing:content-box;max-width:${SYMBOL_TITLE_MAX_WIDTH}px;padding:0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:${SYMBOL_FONT_SIZE}px;font-weight:500;line-height:${SYMBOL_TITLE_HEIGHT}px;text-shadow:${SYMBOL_HALO};`;
+    wrap.appendChild(title);
+  }
   return wrap;
 }
 

@@ -28,6 +28,21 @@
   /* 복합 건물: 같은 주소 · 좌표에 장소가 여러 곳 (팔레트와 겹치지 않는 차콜, 사각형 핀) */
   --color-pin-complex: #343a40;
 
+  /*
+   * 작은 아이콘(symbol) 마커의 아이콘 · 글자 색. 위 카테고리 핀 팔레트와 이름이 하나씩 짝이고(poiColorToken), 채도를 낮춘 색입니다.
+   * 원 없이 배경 지도 위에 바로 그리므로, 글자 둘레의 흰 선과 대비 4.5:1 이상으로 맞춥니다.
+   */
+  --color-poi-orange: #a85a36;
+  --color-poi-brown: #906b52;
+  --color-poi-pink: #985c7c;
+  --color-poi-purple: #8068ac;
+  --color-poi-magenta: #94609f;
+  --color-poi-teal: #3f7f8c;
+  --color-poi-green: #4f7f57;
+  --color-poi-indigo: #5a6ea8;
+  --color-poi-slate: #677281;
+  --color-poi-gray: #6f7680;
+
   /* 저장 핀 팔레트: 회원이 방문 상태별로 고르는 색 (place_category_mapping.md 10.5) */
   --color-saved-pin-lime: #86cb16;
   --color-saved-pin-white: #ffffff;

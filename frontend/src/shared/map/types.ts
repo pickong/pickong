@@ -6,8 +6,12 @@ export type { LatLng, LatLngBounds };
 /**
  * primary: 강조 핀 · muted: 흐린 핀 · fixed: 고정(진한) 핀 · poi: 지도 위 일반 장소(작은 점) · cluster: 장소 묶음(숫자 원)
  * · place: 종류별 색과 아이콘이 있는 작은 원 (appearance 필요)
+ * · symbol: 배경 지도에 섞이는 작은 아이콘. 원 · 그림자 없이 아이콘과 이름에 appearance 색을 칠합니다 (appearance 필요)
  */
-export type MarkerTone = "primary" | "muted" | "fixed" | "poi" | "cluster" | "place";
+export type MarkerTone = "primary" | "muted" | "fixed" | "poi" | "cluster" | "place" | "symbol";
+
+/** symbol 마커의 이름표 위치 (아이콘 기준) */
+export type MarkerTitleSide = "right" | "left" | "top" | "bottom";
 
 /** place 마커의 모습. 화면이 정하고, 지도는 그대로 그립니다. */
 export interface MarkerAppearance {
@@ -31,8 +35,12 @@ export interface MapMarker {
   title?: string;
   /** 강조 핀이 아니어도 이름표를 늘 보여 줍니다 (기본은 선택했을 때만) */
   alwaysShowTitle?: boolean;
+  /** tone이 symbol일 때 이름표를 둘 자리. 없으면 아이콘만 그립니다 */
+  titleSide?: MarkerTitleSide;
+  /** 고르지 않았어도 다른 마커보다 위에 그립니다 (예: 검색에서 고른 장소) */
+  onTop?: boolean;
   tone?: MarkerTone;
-  /** tone이 place일 때의 색 · 아이콘 */
+  /** tone이 place · symbol일 때의 색 · 아이콘 */
   appearance?: MarkerAppearance;
   /** 핀(primary · muted)과 묶음(cluster)의 색. 없으면 tone의 기본 색 */
   pinColor?: MarkerPinColor;

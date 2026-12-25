@@ -15,8 +15,8 @@ export interface MarkerPlan {
   showTitle: boolean;
 }
 
-/** 강조 핀인지 (일반 장소 점 · 종류별 원 · 묶음은 핀 개수에 세지 않습니다) */
-const isPin = (m: MapMarker) => m.tone !== "poi" && m.tone !== "cluster" && m.tone !== "place";
+/** 강조 핀인지 (일반 장소 점 · 종류별 원 · 작은 아이콘 · 묶음은 핀 개수에 세지 않습니다) */
+const isPin = (m: MapMarker) => m.tone !== "poi" && m.tone !== "cluster" && m.tone !== "place" && m.tone !== "symbol";
 
 /** 마커 안에 그릴 아이콘: place 원은 appearance, 일반 핀은 icon */
 export const markerIcon = (m: MapMarker): LucideIcon | null => m.appearance?.icon ?? m.icon ?? null;
@@ -37,7 +37,8 @@ export function planMarkers(markers: readonly MapMarker[], selectedId: string | 
     const showTitle =
       !!marker.title &&
       marker.tone !== "cluster" &&
-      (selected || !!marker.alwaysShowTitle || (isPin(marker) && pinCount <= MAX_PINS_WITH_TITLE));
+      (marker.tone !== "symbol" || !!marker.titleSide) &&
+      (selected || !!marker.titleSide || !!marker.alwaysShowTitle || (isPin(marker) && pinCount <= MAX_PINS_WITH_TITLE));
 
     return {
       key: JSON.stringify([marker.id, order]),
@@ -54,6 +55,8 @@ export function planMarkers(markers: readonly MapMarker[], selectedId: string | 
         marker.pinColor?.textColorToken ?? null,
         selected,
         showTitle,
+        marker.titleSide ?? null,
+        !!marker.onTop,
       ]),
       marker,
       selected,

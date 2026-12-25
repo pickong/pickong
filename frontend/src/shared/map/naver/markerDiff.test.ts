@@ -53,6 +53,17 @@ describe("planMarkers", () => {
     expect(ids(plans.filter((p) => p.showTitle))).toEqual(["a"]);
   });
 
+  it("작은 아이콘은 핀 개수에 세지 않고, 이름표 자리가 있을 때만 이름표를 보여 준다", () => {
+    const symbols = Array.from({ length: 20 }, (_, i): MapMarker => ({ ...place(`s${i}`), tone: "symbol", titleSide: i === 0 ? "left" : undefined }));
+    expect(ids(planMarkers([pin("mine"), ...symbols], null).filter((p) => p.showTitle))).toEqual(["mine", "s0"]);
+  });
+
+  it("이름표 자리가 바뀐 작은 아이콘만 다시 그린다", () => {
+    const symbol = (id: string, titleSide: MapMarker["titleSide"]): MapMarker => ({ ...place(id), tone: "symbol", titleSide });
+    const before = planMarkers([symbol("a", "right"), symbol("b", "right")], null);
+    expect(diff(before, planMarkers([symbol("a", "right"), symbol("b", "left")], null))).toEqual({ remove: ["b"], add: ["b"] });
+  });
+
   it("이름이 없으면 선택해도 이름표를 보여 주지 않는다", () => {
     expect(planMarkers([{ id: "a", position: { lat: 37.5, lng: 127 } }], "a")[0].showTitle).toBe(false);
   });
