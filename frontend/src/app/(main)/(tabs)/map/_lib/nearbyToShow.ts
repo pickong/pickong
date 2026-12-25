@@ -57,6 +57,7 @@ export function systemPlaceView(zoom: number): SystemPlaceView {
 /**
  * 내 지도에 그릴 주변 장소(점)와 묶음(숫자 원). 저장 장소 핀은 따로 그립니다.
  * nearby는 게시물 장소(#300, 묶음 없음), systemPlaces는 묶지 않은 SYSTEM 장소입니다 (확대 전 · ALL이 아니면 빈 목록).
+ * 같은 장소는 내 저장 → 게시물 → SYSTEM 순서로 한 번만 그립니다. 같은 장소인지는 id로만 봅니다(좌표 · 주소가 같아도 다른 장소).
  */
 export function nearbyToShow(
   nearby: PlacesInBounds,
@@ -65,8 +66,12 @@ export function nearbyToShow(
 ): NearbyToShow {
   if (mineOnly) return NOTHING;
   const matches = (p: MapPlace) => !savedPlaceIds.has(p.id) && (category === "ALL" || p.category === category);
-  const system = systemPlaces.filter(matches);
-  const places = [...nearby.places.filter(matches), ...system];
+  const fromFeed = nearby.places.filter(matches);
+  // 게시물에 올라간 SYSTEM 장소는 두 조회에 모두 나옵니다. 같은 장소(id)는 게시물 핀으로만 그립니다.
+  // 둘 다 두면 주소 · 좌표가 같아 한 곳이 "2곳짜리 복합 건물"로 그려집니다.
+  const feedIds = new Set(fromFeed.map((p) => p.id));
+  const system = systemPlaces.filter((p) => matches(p) && !feedIds.has(p.id));
+  const places = [...fromFeed, ...system];
   const systemIds = new Set(system.map((p) => p.id));
   const has = (p: MapPlace) => places.some((x) => x.id === p.id);
   if (picked && matches(picked.place) && !has(picked.place)) {
