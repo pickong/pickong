@@ -50,7 +50,7 @@ import { findBuilding, markerToHighlight, toBuildingMarker } from "../_lib/build
 import { buildingOf, COMPLEX_BUILDING_LABEL, groupComplexBuildings, type ComplexBuilding } from "../_lib/complexBuildings";
 import { layerLoadErrorMessage, mapLayers, type MapScope } from "../_lib/mapScope";
 import { POI, selectionAfterSave } from "../_lib/mapSelection";
-import { nearbyToShow, systemPlaceView, type PickedPlace } from "../_lib/nearbyToShow";
+import { keepsPicked, nearbyToShow, systemPlaceView, type PickedPlace } from "../_lib/nearbyToShow";
 import { sameIds } from "../_lib/representatives";
 import { findSavedCluster, layoutSavedPins, toSavedClusterMarker, type SavedPinCluster } from "../_lib/savedPinClusters";
 import { individualSlots, layoutPoiLayer, previousPlacement, representativeSlots, samePlacement, toPoiMarker, type PlacedSystemPoi } from "../_lib/poiLayer";
@@ -169,15 +169,10 @@ export const MyMapView = memo(function MyMapView({
       ? places.filter((p) => POI + p.id === selectedId)
       : places.filter((p) => !pinIds.has(p.id) && (category === "ALL" || p.category === category));
   }, [systemCells, pinIds, category, representative, selectedId]);
-  /** 장소를 가져온 쿼리의 조회 결과 버전 */
-  const versionOf = (system: boolean) => (system ? systemQuery.dataUpdatedAt : feedQuery.dataUpdatedAt);
-  /**
-   * 고른 장소를 계속 그릴지. 공개 지도 장소는 그 장소를 가져온 쿼리가 다시 불러오면 버립니다(새 목록에 있으면 거기서 그려짐).
-   * 축소해 SYSTEM 쿼리가 꺼진 동안에는 비교할 새 목록이 없으므로 고른 SYSTEM 장소를 그대로 둡니다.
-   */
-  const pickedFresh = !!picked && (!isPublicMapPlace(picked.place)
-    || (picked.system && !systemEnabled)
-    || picked.version === versionOf(picked.system));
+  /** 장소를 가져온 쿼리와, 그 조회 결과 버전 */
+  const queryOf = (system: boolean) => (system ? systemQuery : feedQuery);
+  const versionOf = (system: boolean) => queryOf(system).dataUpdatedAt;
+  const pickedFresh = !!picked && keepsPicked(picked.place, picked.version, queryOf(picked.system));
   const pickedPoi = useMemo<PickedPlace | null>(
     () => (picked && pickedFresh ? { place: picked.place, system: picked.system } : null),
     [picked, pickedFresh],
@@ -323,6 +318,7 @@ export const MyMapView = memo(function MyMapView({
   /**
    * 작은 아이콘으로 그릴 SYSTEM 장소와 이름표 자리(poiLayer.ts).
    * 새 범위의 장소를 받는 동안에는 이전 자리를 그대로 두어, 한 번 옮길 때 마커를 두 번 고쳐 그리지 않습니다.
+   * 화면이 넓어 조회하지 않는 범위는 기다리는 중이 아니므로(두 조회의 isPlaceholderData가 false) 이전 자리를 비웁니다.
    */
   const waiting = systemQuery.isPlaceholderData || feedQuery.isPlaceholderData;
   const placedPois = useMemo(() => {

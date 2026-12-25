@@ -1,5 +1,7 @@
+import { keepPreviousData, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 import {
+  boundsQueryView,
   clusterZoomParam,
   isPlaceBoundsQueryAllowed,
   MAX_PLACE_BOUNDS_SPAN_METERS,
@@ -141,5 +143,40 @@ describe("isPlaceBoundsQueryAllowed", () => {
 describe("clusterZoomParam", () => {
   it("서버가 받는 줌(11~21)만 보낸다", () => {
     expect([undefined, 10, 11, 15, 21, 22].map(clusterZoomParam)).toEqual([undefined, undefined, 11, 15, 21, undefined]);
+  });
+});
+
+describe("boundsQueryView", () => {
+  /** 실제 TanStack Query로 지도 조회 하나를 흉내 냅니다. key가 null이면 조회하지 않는 범위 */
+  const options = (key: string | null) => ({
+    queryKey: ["bounds", key ?? "none"],
+    queryFn: async () => [`${key}의 장소`],
+    enabled: key !== null,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+
+  it("조회할 수 없는 범위로 나가면 비우고 기다리지 않으며, 돌아오면 다시 조회한다", async () => {
+    const observer = new QueryObserver<string[]>(new QueryClient(), options("동네"));
+    const stop = observer.subscribe(() => {});
+    const view = (key: string | null) => boundsQueryView(observer.getCurrentResult(), key !== null, [] as string[]);
+    const settled = () => expect.poll(() => observer.getCurrentResult().isFetching).toBe(false);
+    await settled();
+    expect(view("동네")).toMatchObject({ data: ["동네의 장소"], isPlaceholderData: false });
+
+    observer.setOptions(options(null));
+    // 라이브러리는 조회를 꺼도 이전 결과를 기다리는 중으로 알려 줍니다
+    expect(observer.getCurrentResult()).toMatchObject({ data: ["동네의 장소"], isPlaceholderData: true, isFetching: false });
+    expect(view(null)).toMatchObject({ data: [], isPlaceholderData: false });
+
+    observer.setOptions(options("옆 동네"));
+    expect(observer.getCurrentResult().isFetching).toBe(true);
+    await settled();
+    expect(view("옆 동네")).toMatchObject({ data: ["옆 동네의 장소"], isPlaceholderData: false });
+    stop();
+  });
+
+  it("조회하는 범위에서 새 결과를 받는 동안에는 이전 결과를 기다리는 중으로 보여 준다", () => {
+    expect(boundsQueryView({ data: ["이전"], isPlaceholderData: true }, true, [] as string[])).toEqual({ data: ["이전"], isPlaceholderData: true });
   });
 });
