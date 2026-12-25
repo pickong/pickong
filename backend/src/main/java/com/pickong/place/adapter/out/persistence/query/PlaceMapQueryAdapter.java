@@ -5,6 +5,7 @@ import com.pickong.place.application.dto.PlaceMapGroup;
 import com.pickong.place.application.dto.PlaceMapItem;
 import com.pickong.place.application.dto.PlaceMapQuery;
 import com.pickong.place.application.port.out.PlaceMapQueryPort;
+import com.pickong.place.domain.policy.MapCells;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -20,6 +21,8 @@ public class PlaceMapQueryAdapter implements PlaceMapQueryPort {
     /**
      * 범위 조건. 출처 조건은 SYSTEM 장소를 묶음과 따로 그리기 위한 것입니다 (PlaceMapQuery.system).
      * &&는 float 정밀도의 사각형 비교라 경계 밖 장소가 섞일 수 있어 좌표를 한 번 더 비교합니다.
+     * 마지막 조건은 회원이 저장한 장소를 뺍니다 (PlaceMapQuery.notSavedBy). 회원이 null이면 빈 목록이라 아무것도 빼지 않습니다.
+     * saved_places는 savedplace 모듈 테이블이지만 query/ 아래 읽기 전용 SQL이라 허용합니다 (blueprint 6.1).
      */
     private static final String WHERE_IN_BOUNDS = """
              WHERE p.visibility = 'PUBLIC' AND p.deleted_at IS NULL
@@ -28,6 +31,7 @@ public class PlaceMapQueryAdapter implements PlaceMapQueryPort {
                AND ST_Y(p.location::geometry) BETWEEN ? AND ?
                AND (CAST(? AS varchar) IS NULL OR p.category = ?)
                AND (CAST(? AS boolean) IS NULL OR (p.source_type = 'SYSTEM') = CAST(? AS boolean))
+               AND p.id NOT IN (SELECT sp.place_id FROM saved_places sp WHERE sp.user_id = CAST(? AS bigint))
             """;
 
     /** 묶는 동안에는 좌표만 다룹니다. 장소 값은 혼자 있는 장소만 나중에 읽습니다. */
@@ -56,6 +60,20 @@ public class PlaceMapQueryAdapter implements PlaceMapQueryPort {
             + GROUP_COLUMNS + " GROUP BY floor(lng / ?), floor(degrees(ln(tan(radians(45 + lat / 2)))) / ?)) "
             + SELECT_GROUPS;
 
+    /**
+     * 칸 번호로 한 번 더 걸러, 넉넉하게 읽은 옆 칸의 장소가 따로 묶이지 않게 합니다.
+     * 평균은 더하는 순서(읽는 순서)에 따라 마지막 자리가 달라져, 같은 묶음도 화면이 위치가 바뀐 것으로 보고 다시 그립니다.
+     * 그래서 묶음 위치는 소수 일곱째 자리(약 1cm)로 맞춥니다. 혼자 있는 장소는 원래 좌표 그대로입니다.
+     */
+    private static final String BY_CELLS = "WITH spots AS (" + SPOTS + """
+            ), cells AS (
+            SELECT *, floor(lng / ?) AS x, floor(degrees(ln(tan(radians(45 + lat / 2)))) / ?) AS y FROM spots
+            ), groups AS (
+            """ + GROUP_COLUMNS.replace("FROM spots", "FROM cells")
+                    .replace("avg(lng)", "CASE count(*) WHEN 1 THEN min(lng) ELSE round(avg(lng)::numeric, 7) END")
+                    .replace("avg(lat)", "CASE count(*) WHEN 1 THEN min(lat) ELSE round(avg(lat)::numeric, 7) END")
+            + " WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ? GROUP BY x, y) " + SELECT_GROUPS;
+
     private static final String LIST = """
             SELECT p.public_id, p.name, p.address, p.category, p.source_type,
                    ST_X(p.location::geometry) AS lng, ST_Y(p.location::geometry) AS lat
@@ -79,6 +97,14 @@ public class PlaceMapQueryAdapter implements PlaceMapQueryPort {
     }
 
     @Override
+    public List<PlaceMapGroup> groupByCells(PlaceMapQuery query, MapCells cells) {
+        PlaceMapQuery area = new PlaceMapQuery(cells.west(), cells.south(), cells.east(), cells.north(),
+                query.category(), query.system(), query.notSavedBy(), query.zoom());
+        return jdbc.query(BY_CELLS, (rs, rowNum) -> toGroup(rs), arguments(area,
+                cells.cellSize(), cells.cellSize(), cells.minX(), cells.maxX(), cells.minY(), cells.maxY()));
+    }
+
+    @Override
     public List<PlaceMapItem> list(PlaceMapQuery query, int limit) {
         return jdbc.query(LIST, (rs, rowNum) -> toItem(rs), arguments(query, limit));
     }
@@ -91,6 +117,7 @@ public class PlaceMapQueryAdapter implements PlaceMapQueryPort {
         values.add(query.category());
         values.add(query.system());
         values.add(query.system());
+        values.add(query.notSavedBy());
         values.addAll(List.of(rest));
         return values.toArray();
     }

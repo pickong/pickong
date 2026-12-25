@@ -11,7 +11,7 @@ import { SavedPlacePhotoStep } from "@/features/saved-place-photo";
 import { routes } from "@/shared/config/routes";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { distanceMeters, type LatLngBounds } from "@/shared/lib/geo";
-import { MapView, type LatLng } from "@/shared/map";
+import { mapGridZoom, MapView, type LatLng } from "@/shared/map";
 import { Button } from "@/shared/ui/Button";
 import { Skeleton } from "@/shared/ui/display";
 import { Screen, TopBar } from "@/shared/ui/layout";
@@ -36,10 +36,12 @@ export function NewPlaceScreen() {
   /** 방금 저장한 장소 id. 있으면 사진 단계를 엽니다. created면 내 장소를 만든 경우라 사진 단계를 마치면 내 지도로 갑니다 */
   const [photoFor, setPhotoFor] = useState<{ placeId: string; created: boolean } | null>(null);
   const toast = useToast();
-  /** 가운데 핀 위치와 처음 줌. null이면 아직 세션을 읽기 전이라 지도를 만들지 않습니다. */
+  /** 가운데 핀 위치와 지도 줌. null이면 아직 세션을 읽기 전이라 지도를 만들지 않습니다. 줌이 없으면 지도가 처음 멈출 때 받습니다. */
   const [camera, setCamera] = useState<{ center: LatLng; zoom?: number } | null>(null);
   const [bounds, setBounds] = useState<LatLngBounds | null>(null);
-  const { data: nearby } = usePlacesInBounds(bounds);
+  // 같은 줌에서는 지도를 옮겨도 묶음이 바뀌지 않게 줌을 함께 보냅니다. 줌을 알기 전에는 조회하지 않습니다.
+  const mapZoom = camera?.zoom;
+  const { data: nearby } = usePlacesInBounds(mapZoom === undefined ? null : bounds, "ALL", { zoom: mapZoom === undefined ? undefined : mapGridZoom(mapZoom) });
   /** 목록으로 열어 둔 묶음 (확대해도 나뉘지 않는 묶음) */
   const [openCluster, setOpenCluster] = useState<PlaceCluster | null>(null);
   const [mapFocus, setMapFocus] = useState<{ key: string; position: LatLng; bounds?: LatLngBounds } | null>(null);
@@ -152,8 +154,8 @@ export function NewPlaceScreen() {
             // 묶음 확대 · 주소 이동(focus) 중에는 onCenterChange가 오지 않으므로, 이동이 끝난 중심도 반영합니다.
             // 이동이 끝나면 쓴 focus를 비웁니다. 남겨 두면 입력 단계에서 '좌표 다시 선택'으로 돌아와 지도를 새로 그릴 때
             // 그 위치로 다시 옮겨 가서, 사용자가 맞춘 핀 위치를 잃습니다.
-            onCameraChange={({ center }) => {
-              setCamera((prev) => prev && { ...prev, center });
+            onCameraChange={({ center, zoom }) => {
+              setCamera((prev) => prev && { center, zoom });
               setMapFocus(null);
               setMoving(false);
             }}

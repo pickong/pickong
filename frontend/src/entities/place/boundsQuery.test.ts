@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  clusterZoomParam,
   isPlaceBoundsQueryAllowed,
   MAX_PLACE_BOUNDS_SPAN_METERS,
   placeBoundsCacheKey,
@@ -134,5 +135,11 @@ describe("isPlaceBoundsQueryAllowed", () => {
   it("임계값을 인자로 바꿀 수 있다", () => {
     expect(isPlaceBoundsQueryAllowed(neighborhood, 500)).toBe(false);
     expect(isPlaceBoundsQueryAllowed(neighborhood, 50_000)).toBe(true);
+  });
+});
+
+describe("clusterZoomParam", () => {
+  it("서버가 받는 줌(11~21)만 보낸다", () => {
+    expect([undefined, 10, 11, 15, 21, 22].map(clusterZoomParam)).toEqual([undefined, undefined, 11, 15, 21, undefined]);
   });
 });
