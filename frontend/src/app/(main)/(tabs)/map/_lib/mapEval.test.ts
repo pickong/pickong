@@ -13,7 +13,7 @@ import { toBuildingMarker } from "./buildingMarker";
 import { groupComplexBuildings } from "./complexBuildings";
 import { nearbyToShow, systemPlaceView } from "./nearbyToShow";
 import { mapControlBoxes } from "./mapControls";
-import { sparseSpacing } from "./poiDensity";
+import { poiSpacing } from "./poiDensity";
 import { individualSlots, layoutPoiLayer, previousPlacement, representativeSlots, toPoiMarker, type PlacedSystemPoi, type SystemPoi } from "./poiLayer";
 import { boxesOverlap, boxList, crossesEdge, moveBox, type BoxIndex, type PoiSlot } from "./poiLayout";
 import { pickRepresentatives } from "./representatives";
@@ -303,10 +303,10 @@ const overlapsScreen = (c: PlaceCluster, view: View) => {
 /* ── SYSTEM 장소 디자인 비교 (poiDesign.ts) ───────────────────────────── */
 
 /**
- * A 지금 디자인 · B 작은 아이콘과 겹침 방지 · C 줌별 간격.
+ * A 지금 디자인 · B 작은 아이콘과 겹침 방지 · C 줌별 간격 · D C보다 줌 12~15의 간격을 좁힘.
  * C-개수 · C-면적은 간격 대신 화면 안 개수를 제한한 것입니다. 480x594 화면에서 C와 비슷한 개수가 되게 맞췄습니다.
  */
-const DESIGNS = ["A", "B", "C-개수", "C-면적", "C"] as const;
+const DESIGNS = ["A", "B", "C-개수", "C-면적", "C", "D"] as const;
 type Design = (typeof DESIGNS)[number];
 const COUNT_LIMIT: Record<number, number> = { 12: 8, 13: 10, 14: 15, 15: 18, 16: 25, 17: 35, 18: 200 };
 const BASE_AREA = 480 * 594;
@@ -379,7 +379,7 @@ async function drawDesign(view: View, saved: SavedPlace[], design: Design, befor
     : individualSlots(complex.singles.filter(isSystem), complex.buildings.filter((b) => b.places.every(isSystem)), gridZoom, shown);
   const previous = previousPlacement(shown, before?.placed ?? [], complex.buildings);
   const limit = COUNT_LIMIT[Math.min(gridZoom, 18)];
-  const density = design === "C" ? { spacing: sparseSpacing(gridZoom) }
+  const density = design === "C" || design === "D" ? { spacing: poiSpacing(design === "C" ? "sparse" : "balanced", gridZoom) }
     : design === "C-개수" ? { spacing: 32, limit }
     : design === "C-면적" ? { spacing: 32, limit: Math.max(1, Math.round((limit * view.width * view.height) / BASE_AREA)) }
     : { spacing: 32 };

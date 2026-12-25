@@ -5,7 +5,8 @@ import { toBuildingMarker } from "./buildingMarker";
 import type { ComplexBuilding } from "./complexBuildings";
 import { mapControlBoxes } from "./mapControls";
 import { POI } from "./mapSelection";
-import { sparseSpacing } from "./poiDensity";
+import { poiSpacing } from "./poiDensity";
+import type { PoiDesign } from "./poiDesign";
 import { layoutPois, moveBox, pixelView, type BoxIndex, type PlacedPoi, type PoiItem, type PoiSlot } from "./poiLayout";
 import { orderCandidates } from "./representatives";
 import { mapGridCellSize, mercatorLatitude } from "./savedPinClusters";
@@ -109,9 +110,9 @@ export interface PoiLayerOptions {
   createIndex?: () => BoxIndex;
 }
 
-/** compact(B)는 누르는 영역이 겹치지 않을 만큼만, sparse(C)는 줌별 간격 */
-export const densityOf = (design: "compact" | "sparse", zoom: number) => ({
-  spacing: design === "sparse" ? sparseSpacing(mapGridZoom(zoom)) : SYMBOL_TOUCH_SIZE,
+/** compact(B)는 누르는 영역이 겹치지 않을 만큼만, sparse(C) · balanced(D)는 줌별 간격 */
+export const densityOf = (design: Exclude<PoiDesign, "current">, zoom: number) => ({
+  spacing: design === "compact" ? SYMBOL_TOUCH_SIZE : poiSpacing(design, mapGridZoom(zoom)),
 });
 
 export function layoutPoiLayer(slots: readonly PoiSlot<SystemPoi>[], options: PoiLayerOptions): PlacedSystemPoi[] {

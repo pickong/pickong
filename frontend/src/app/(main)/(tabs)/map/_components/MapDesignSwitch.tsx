@@ -7,6 +7,7 @@ const DESIGNS: { value: PoiDesign; label: string }[] = [
   { value: "current", label: "A" },
   { value: "compact", label: "B" },
   { value: "sparse", label: "C" },
+  { value: "balanced", label: "D" },
 ];
 
 /** 개발 서버에서만 보이는 SYSTEM 장소 디자인 전환 (poiDesign.ts). 같은 자리에서 바로 바꿔 비교합니다 */

@@ -299,7 +299,7 @@ export const MyMapView = memo(function MyMapView({
   const keepSavedIds = useMemo(() => new Set(selectedId && !selectedId.startsWith(POI) ? [selectedId] : []), [selectedId]);
   const savedLayout = useMemo(() => layoutSavedPins(saved, bounds, zoom, keepSavedIds), [saved, bounds, zoom, keepSavedIds]);
 
-  /** 카테고리 원 · 저장 핀 · 묶음 · 게시물 · 건물 마커. compact · sparse에서는 고른 곳이 아닌 SYSTEM 장소를 뺍니다(placedPois로 그림) */
+  /** 카테고리 원 · 저장 핀 · 묶음 · 게시물 · 건물 마커. current가 아니면 고른 곳이 아닌 SYSTEM 장소를 뺍니다(placedPois로 그림) */
   const pinnedPoi = useMemo(() => new Set([selectedId, pickedPoi && POI + pickedPoi.place.id, focus && POI + focus.id]), [selectedId, pickedPoi, focus]);
   const isSymbol = useMemo(() => {
     const single = (p: MapPlace) => design !== "current" && nearby.systemIds.has(p.id) && !pinnedPoi.has(POI + p.id);
@@ -339,7 +339,7 @@ export const MyMapView = memo(function MyMapView({
   );
 
   /**
-   * compact · sparse에서 작은 아이콘으로 그릴 SYSTEM 장소와 이름표 자리.
+   * current가 아닌 디자인에서 작은 아이콘으로 그릴 SYSTEM 장소와 이름표 자리.
    * 새 범위의 장소를 받는 동안에는 이전 자리를 그대로 두어, 한 번 옮길 때 마커를 두 번 고쳐 그리지 않습니다.
    */
   const waiting = systemQuery.isPlaceholderData || feedQuery.isPlaceholderData;

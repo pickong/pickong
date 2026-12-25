@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SYSTEM_PIN_COLORS, SYSTEM_PIN_PALETTE, type MapPlace } from "@/entities/place";
 import type { MapMarker } from "@/shared/map";
-import { sparseSpacing } from "./poiDensity";
+import { poiSpacing } from "./poiDensity";
 import { individualSlots, layoutPoiLayer, poiColorToken, previousPlacement, representativeSlots, toPoiMarker } from "./poiLayer";
 import { pixelView } from "./poiLayout";
 
@@ -64,6 +64,12 @@ describe("poiLayer", () => {
   });
 
   it("한 단계 확대해도 보이던 장소가 간격 때문에 빠지지 않는다", () => {
-    for (let zoom = 12; zoom < 20; zoom++) expect(sparseSpacing(zoom + 1)).toBeLessThanOrEqual(sparseSpacing(zoom) * 2);
+    for (const density of ["sparse", "balanced"] as const)
+      for (let zoom = 12; zoom < 20; zoom++) expect(poiSpacing(density, zoom + 1)).toBeLessThanOrEqual(poiSpacing(density, zoom) * 2);
+  });
+
+  it("balanced는 줌 12~15에서만 sparse보다 촘촘하다", () => {
+    const closer = [12, 13, 14, 15, 16, 17, 18].filter((zoom) => poiSpacing("balanced", zoom) < poiSpacing("sparse", zoom));
+    expect(closer).toEqual([12, 13, 14, 15]);
   });
 });

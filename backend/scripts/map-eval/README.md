@@ -86,9 +86,9 @@ MAP_EVAL_SERVICE=1 MAP_EVAL_URL=http://localhost:8099 MAP_EVAL_DUMP=<dump.jsonl>
 - `sqlBench.mjs`의 방식 이름은 `파일[-fast][@순위][:칸마다 개수]`입니다. `-fast`는 좌표 변환과 로그 계산을 줄인 조회(`_spots_fast.sql`)입니다.
 - pgbench 시간은 연결 하나로 SQL만 잰 값이고 계획 시간이 들어 있습니다. EXPLAIN은 매번 새 연결이라 계획 시간에 PostGIS를 처음 읽는 시간이 섞입니다.
 
-## SYSTEM 장소 디자인 비교 (A · B · C)
+## SYSTEM 장소 디자인 비교 (A · B · C · D)
 
-지금 디자인(A), 작은 아이콘 + 겹침 방지(B), B + 줌별 간격(C)을 같은 화면에서 비교합니다. C를 개수 · 면적 제한으로 바꾼 두 방식도 함께 잽니다.
+지금 디자인(A), 작은 아이콘 + 겹침 방지(B), B + 줌별 간격(C), C에서 줌 12~15만 더 촘촘한 것(D)을 같은 화면에서 비교합니다. C를 개수 · 면적 제한으로 바꾼 두 방식도 함께 잽니다.
 
 ```bash
 cd frontend && MAP_EVAL_URL=http://localhost:8099 MAP_EVAL_DUMP=<dump.jsonl> MAP_EVAL_OUT=<결과 폴더> \
@@ -96,4 +96,4 @@ cd frontend && MAP_EVAL_URL=http://localhost:8099 MAP_EVAL_DUMP=<dump.jsonl> MAP
 ```
 
 - `designs-summary.json`: `oldCircle`은 Phase 2와 같은 기준(원끼리만, 이름표 제외, 화면별 비율의 평균), 나머지 겹침은 아이콘 · 이름표 사각형 기준(전체 마커에서의 비율)이라 서로 비교하지 않습니다. `systemAny`는 SYSTEM 장소가 다른 무엇과든 겹친 비율입니다.
-- 글자 폭은 어림값입니다. 실제 글꼴로 잰 값은 개발 서버(`npm run dev`)의 지도 오른쪽 위 A · B · C로 확인합니다.
+- 글자 폭은 어림값입니다. 실제 글꼴로 잰 값은 개발 서버(`npm run dev`)의 지도 오른쪽 위 A · B · C · D로 확인합니다.
