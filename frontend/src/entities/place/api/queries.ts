@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LatLng, LatLngBounds } from "@/shared/lib/geo";
-import { isPlaceBoundsQueryAllowed, placeBoundsCacheKey, quantizePlaceBounds } from "../boundsQuery";
+import { clusterZoomParam, isPlaceBoundsQueryAllowed, placeBoundsCacheKey, quantizePlaceBounds } from "../boundsQuery";
 import { FILTER_CATEGORIES } from "../categories";
 import { DEFAULT_PIN_COLORS } from "../pinColors";
 import { addressSearchKeyword } from "../addressQuery";
@@ -92,7 +92,7 @@ export function usePlacesInBounds(
   const key = quantized ? placeBoundsCacheKey(quantized) : "";
   const filter = { category: categoryFilter(category), system: options.system, excludeSaved: options.excludeSaved };
   // 묶지 않는 목록은 줌과 관계없으므로 캐시 키에도 넣지 않습니다.
-  const zoom = options.cluster === false ? undefined : options.zoom;
+  const zoom = options.cluster === false ? undefined : clusterZoomParam(options.zoom);
   const result = useQuery({
     queryKey: placeKeys.inBounds(key || "none", filter.category, { ...options, zoom }),
     queryFn: async ({ signal }): Promise<PlacesInBounds> =>

@@ -101,6 +101,23 @@ class PlaceQueryServiceTest {
     }
 
     @Test
+    @DisplayName("출처를 거르지 않는 묶음(장소 직접 추가 지도)도 좌표가 많으면 줌에 맞는 같은 칸으로 묶는다")
+    void allSourcesGridByZoom() {
+        PlaceMapQuery here = new PlaceMapQuery(127.022, 37.492, 127.033, 37.504, null, null, null, 15);
+        PlaceMapQuery moved = new PlaceMapQuery(127.024, 37.488, 127.036, 37.505, null, null, null, 15);
+        given(placeMap.groupBySpot(any(), eq(PlaceQueryService.MAX_SPOTS + 1)))
+                .willReturn(Collections.nCopies(PlaceQueryService.MAX_SPOTS + 1, single()));
+        given(placeMap.groupByCells(any(), any())).willReturn(List.of(cluster()));
+
+        assertThat(service.findMap(here).clusters()).hasSize(1);
+        service.findMap(moved);
+
+        verify(placeMap).groupByCells(here, MapCells.covering(127.022, 37.492, 127.033, 37.504, 0x1p-9));
+        verify(placeMap).groupByCells(moved, MapCells.covering(127.024, 37.488, 127.036, 37.505, 0x1p-9));
+        verify(placeMap, never()).groupByGrid(any(), anyDouble());
+    }
+
+    @Test
     @DisplayName("줌에 비해 범위가 너무 넓으면 칸이 수만 개가 되지 않도록 범위로 칸 크기를 정한다")
     void gridByZoomTooManyCells() {
         PlaceMapQuery query = new PlaceMapQuery(127.0, 37.4, 127.1, 37.5, null, true, null, 21);

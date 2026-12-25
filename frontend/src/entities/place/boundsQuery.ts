@@ -55,3 +55,11 @@ export function isPlaceBoundsQueryAllowed(
   const { width, height } = placeBoundsSpanMeters(bounds);
   return width <= maxSpanMeters && height <= maxSpanMeters;
 }
+
+/** 서버가 묶음 칸 크기로 받는 줌 범위 (common 회원 공개 상세의 zoom) */
+const MIN_CLUSTER_ZOOM = 11;
+const MAX_CLUSTER_ZOOM = 21;
+
+/** 요청에 붙일 줌. 받는 범위를 벗어나면 400이므로 보내지 않고, 서버가 조회 범위로 칸 크기를 정하게 합니다. */
+export const clusterZoomParam = (zoom: number | undefined): number | undefined =>
+  zoom !== undefined && zoom >= MIN_CLUSTER_ZOOM && zoom <= MAX_CLUSTER_ZOOM ? zoom : undefined;
