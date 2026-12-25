@@ -10,8 +10,8 @@ import { loadNaverSdk } from "./loadNaverSdk";
 import { diffMarkers, markerIcon, markerIconKey, planMarkers, type MarkerPlan } from "./markerDiff";
 import {
   clusterDiameter,
-  estimateMarkerSize,
-  markerAnchorY,
+  iconDiameter,
+  markerIconBox,
   pinDiameter,
   placeDiameter,
   SYMBOL_FONT_SIZE,
@@ -20,6 +20,8 @@ import {
   SYMBOL_TITLE_HEIGHT,
   SYMBOL_TITLE_MAX_WIDTH,
   SYMBOL_TOUCH_SIZE,
+  TITLE_GAP,
+  TITLE_MAX_WIDTH,
 } from "./markerSize";
 
 const DEFAULT_CENTER: LatLng = { lat: 37.5446, lng: 127.0525 };
@@ -312,14 +314,14 @@ export function NaverMapView({
     };
     for (const plan of add) {
       const { marker: m } = plan;
-      const size = estimateMarkerSize(plan);
+      const box = markerIconBox(plan);
       const marker = new naver.maps.Marker({
         map,
         position: toNaverLatLng(m.position),
         icon: {
           content: createMarkerElement(plan, colors, { iconFor, colorOf }),
-          size: new naver.maps.Size(size.w, size.h),
-          anchor: new naver.maps.Point(size.w / 2, markerAnchorY(plan, size.h)),
+          size: new naver.maps.Size(box.size, box.size),
+          anchor: new naver.maps.Point(box.anchorX, box.anchorY),
         },
         title: m.title,
         zIndex: markerZIndex(plan),
@@ -577,22 +579,23 @@ function readMarkerColors(): MarkerColors {
 }
 
 function createMarkerElement(
-  { marker: m, selected, showTitle }: MarkerPlan,
+  plan: MarkerPlan,
   colors: MarkerColors,
   { iconFor, colorOf }: { iconFor: (key: string) => SVGElement | null; colorOf: (token: string) => string },
 ): HTMLElement {
+  const { marker: m, selected, showTitle } = plan;
   const { primary, primaryDeep, onPrimary, ink, inkFaint } = colors;
   if (m.tone === "symbol") {
     const key = markerIconKey(m);
     return symbolElement(m, showTitle, m.appearance ? colorOf(m.appearance.colorToken) : inkFaint, key ? iconFor(key) : null);
   }
   const wrap = document.createElement("div");
-  wrap.style.cssText =
-    "display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer;";
+  // 폭을 아이콘 지름으로 고정하고 이름표는 좌우로 똑같이 넘치게 둡니다. 이름 길이에 따라 폭이 달라지면 기준점(markerIconBox)이 어긋납니다.
+  wrap.style.cssText = `display:flex;flex-direction:column;align-items:center;width:${iconDiameter(plan)}px;pointer-events:auto;cursor:pointer;`;
 
   if (m.tone === "poi") {
     const dot = document.createElement("span");
-    const size = selected ? 16 : 12;
+    const size = iconDiameter(plan);
     const bg = selected ? ink : inkFaint;
     dot.style.cssText = `display:block;width:${size}px;height:${size}px;border-radius:9999px;border:2px solid #fff;background:${bg};box-shadow:0 1px 3px rgba(0,0,0,0.3);`;
     wrap.appendChild(dot);
@@ -730,7 +733,7 @@ function symbolElement(m: MapMarker, showTitle: boolean, color: string, icon: SV
 function titleEl(text: string, color: string): HTMLElement {
   const el = document.createElement("span");
   el.textContent = text;
-  el.style.cssText = `margin-top:2px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:4px;background:rgba(255,255,255,0.9);padding:0 4px;font-size:10px;font-weight:700;color:${color};`;
+  el.style.cssText = `flex-shrink:0;width:max-content;margin-top:${TITLE_GAP}px;max-width:${TITLE_MAX_WIDTH}px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:4px;background:rgba(255,255,255,0.9);padding:0 4px;font-size:10px;font-weight:700;color:${color};`;
   return el;
 }
 

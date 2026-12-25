@@ -7,9 +7,13 @@ const PLACE_SELECTED_DIAMETER = 32;
 /** 일반 핀(primary · muted · fixed)의 지름 */
 const PIN_DIAMETER = 28;
 const PIN_SELECTED_DIAMETER = 36;
-/** 핀 · 원 아래 이름표의 최대 폭과 차지하는 높이 */
+/** 핀 · 원 아래 이름표의 최대 폭, 높이, 아이콘과의 사이 */
 export const TITLE_MAX_WIDTH = 96;
-const TITLE_HEIGHT = 16;
+const TITLE_HEIGHT = 15;
+export const TITLE_GAP = 2;
+/** 일반 장소 점(poi)의 지름 */
+const POI_DIAMETER = 12;
+const POI_SELECTED_DIAMETER = 16;
 
 /** symbol 마커: 보이는 아이콘 크기, 누를 수 있는 영역, 이름표 글자 · 최대 폭 · 높이, 아이콘과 이름표 사이 */
 export const SYMBOL_ICON_SIZE = 15;
@@ -25,28 +29,24 @@ export const pinDiameter = (selected: boolean) => (selected ? PIN_SELECTED_DIAME
 /** 묶음 원의 지름: 글자가 길수록 크게 */
 export const clusterDiameter = (m: MapMarker): number => 24 + Math.min(m.label?.length ?? 0, 4) * 4;
 
-/** 마커 기준점의 세로 위치: 점 · 원은 원의 가운데, 핀은 아래 끝 */
-export function markerAnchorY({ marker: m, selected }: MarkerPlan, height: number): number {
-  if (m.tone === "place") return placeDiameter(selected) / 2;
-  return m.tone === "poi" || m.tone === "cluster" || m.tone === "symbol" ? height / 2 : height;
+/** 마커의 좌표가 가리키는 아이콘(핀 · 원 · 점 · 누르는 영역)의 지름. 이름표는 넣지 않습니다 */
+export function iconDiameter({ marker: m, selected }: MarkerPlan): number {
+  if (m.tone === "symbol") return SYMBOL_TOUCH_SIZE;
+  if (m.tone === "place") return placeDiameter(selected);
+  if (m.tone === "poi") return selected ? POI_SELECTED_DIAMETER : POI_DIAMETER;
+  if (m.tone === "cluster") return clusterDiameter(m);
+  return pinDiameter(selected);
 }
 
-export function estimateMarkerSize({ marker: m, selected, showTitle }: MarkerPlan): { w: number; h: number } {
-  // 이름표는 아이콘 옆에 띄우므로 기준 크기에 넣지 않습니다.
-  if (m.tone === "symbol") return { w: SYMBOL_TOUCH_SIZE, h: SYMBOL_TOUCH_SIZE };
-  if (m.tone === "place") {
-    const d = placeDiameter(selected);
-    return { w: showTitle ? TITLE_MAX_WIDTH : d, h: d + (showTitle ? TITLE_HEIGHT : 0) };
-  }
-  if (m.tone === "poi") {
-    return { w: 28, h: showTitle ? 36 : 20 };
-  }
-  if (m.tone === "cluster") {
-    const d = clusterDiameter(m);
-    return { w: d, h: d };
-  }
-  const pin = pinDiameter(selected);
-  return { w: Math.max(pin, showTitle ? TITLE_MAX_WIDTH : pin), h: pin + (showTitle ? TITLE_HEIGHT : 0) };
+/**
+ * 지도에 알려 줄 마커의 크기와 기준점. 아이콘만으로 정해 이름표가 있든 없든, 이름이 길든 짧든 같은 자리에 그립니다.
+ * 기준점은 점 · 원은 가운데, 핀은 아래 끝입니다. 이름표는 이 크기 밖으로 넘치게 그립니다(createMarkerElement).
+ */
+export function markerIconBox(plan: MarkerPlan): { size: number; anchorX: number; anchorY: number } {
+  const size = iconDiameter(plan);
+  const tone = plan.marker.tone;
+  const centered = tone === "place" || tone === "poi" || tone === "cluster" || tone === "symbol";
+  return { size, anchorX: size / 2, anchorY: centered ? size / 2 : size };
 }
 
 /** 화면 위 사각형(px). 마커의 좌표가 가리키는 점을 (0, 0)으로 봅니다. */
@@ -82,25 +82,16 @@ export function symbolTitleBox(width: number, side: MarkerTitleSide): PixelBox {
   }
 }
 
-/**
- * 마커가 화면에서 실제로 차지하는 자리: 아이콘(원 · 핀)과 이름표. 이름표가 없으면 title은 null.
- * 이름표가 있는 핀 · 원은 폭을 TITLE_MAX_WIDTH로 알려 주지만 내용은 이름 폭만큼만 차지해, 이름이 짧으면 왼쪽으로 치우쳐 그려집니다.
- * 여기서는 그려지는 그대로 계산합니다. 치우침을 고치면 center를 0으로 바꿉니다.
- */
+/** 마커가 화면에서 차지하는 자리: 아이콘(원 · 핀)과 이름표. 이름표가 없으면 title은 null */
 export function markerBoxes(plan: MarkerPlan, labelWidth: LabelWidth): { icon: PixelBox; title: PixelBox | null } {
-  const { marker: m, selected, showTitle } = plan;
+  const { marker: m, showTitle } = plan;
   if (m.tone === "symbol") {
     return { icon: SYMBOL_ICON_BOX, title: showTitle ? symbolTitleBox(labelWidth(m.title!, "symbol"), m.titleSide!) : null };
   }
-  const size = estimateMarkerSize(plan);
-  const top = -markerAnchorY(plan, size.h);
-  const d = m.tone === "place" ? placeDiameter(selected) : m.tone === "cluster" ? clusterDiameter(m) : m.tone === "poi" ? (selected ? 16 : 12) : pinDiameter(selected);
-  if (!showTitle) return { icon: { left: -d / 2, right: d / 2, top, bottom: top + d }, title: null };
+  const { size, anchorX, anchorY } = markerIconBox(plan);
+  const icon = { left: -anchorX, right: size - anchorX, top: -anchorY, bottom: size - anchorY };
+  if (!showTitle) return { icon, title: null };
   const w = Math.min(labelWidth(m.title!, "title"), TITLE_MAX_WIDTH);
-  const center = (Math.max(w, d) - size.w) / 2;
-  const titleTop = top + d + 2;
-  return {
-    icon: { left: center - d / 2, right: center + d / 2, top, bottom: top + d },
-    title: { left: center - w / 2, right: center + w / 2, top: titleTop, bottom: titleTop + 15 },
-  };
+  const top = icon.bottom + TITLE_GAP;
+  return { icon, title: { left: -w / 2, right: w / 2, top, bottom: top + TITLE_HEIGHT } };
 }
