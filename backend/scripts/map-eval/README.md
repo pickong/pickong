@@ -29,6 +29,9 @@ cd frontend
 MAP_EVAL_URL=http://localhost:8099 MAP_EVAL_OUT=<결과 폴더> npx vitest run map/_lib/mapEval
 ```
 
+줌 12~16을 예전 숫자 묶음(`cluster`, `GET /places?zoom=`)과 지금 화면이 쓰는 대표 장소(`representative`, `GET /places/representatives`)로 각각 그려, 저장 · 게시물 마커까지 같은 조건에서 비교합니다.
+표시율(`coverage`)까지 재려면 아래 `dump.sql`로 만든 파일을 `MAP_EVAL_DUMP`로 넘깁니다. 대량 DB에는 덤프를 쓰지 않습니다.
+
 `MAP_EVAL_URL`이 없으면 이 테스트는 건너뜁니다(CI 포함). 끝나면 `docker rm -f pickong-map-eval`로 임시 DB를 지웁니다.
 
 ## 조건과 결과
@@ -41,16 +44,17 @@ MAP_EVAL_URL=http://localhost:8099 MAP_EVAL_OUT=<결과 폴더> npx vitest run m
 | 필터 | 카테고리 전체, 표시 범위 전체(ALL) |
 | 이동 | 오른쪽 1/4 화면, 아래 1/4 화면, 한 단계 확대 |
 
-- `views.json` · `views-summary.json`: 마커 수, 겹침, 이동 · 확대 뒤 남은 마커, 중복 표시, 저장 장소가 숫자에 다시 세어진 수, 이동하면 숫자가 바뀐 칸
+- `views-<방식>.json` · `views-summary-<방식>.json`: 마커 수, 겹침, 장소가 있는 칸 중 마커가 보이는 비율, 확대한 뒤 건물 핀에 들어가거나 없어진 대표 장소, 이동 · 확대 뒤 남은 마커, 중복 표시, 저장 장소가 숫자에 다시 세어진 수, 이동하면 숫자가 바뀐 칸
 - `cell-sizes.json`: 같은 줌 · 같은 화면 크기에서 위치 2,000곳의 묶음 칸 크기(px)
-- `requests.json` · `requests-summary.json`: 응답 시간과 크기. 실행한 컴퓨터의 값이라 운영 속도가 아닙니다
+- `requests.json` · `requests-summary.json`: 두 방식의 응답 시간과 크기(원본 · gzip). 실행한 컴퓨터의 값이라 운영 속도가 아닙니다
 
 브라우저와 네이버 지도를 쓰지 않는 **오프라인 재현**입니다. 요청은 실제 백엔드로 보내고 화면이 쓰는 함수로 마커를 계산하지만,
 화면 위치는 512px 타일 식으로 계산합니다.
 
 ## 격자 대표 장소 비교 실험
 
-숫자 묶음 대신 칸마다 대표 장소를 고르는 방식을 비교합니다. 서비스 코드에는 들어가지 않는 실험입니다.
+숫자 묶음 대신 칸마다 대표 장소를 고르는 방식을 비교합니다. 서비스 방식을 정하려고 한 실험이고, 서비스에 들어간 것은 `row_number-fast`(`RepresentativePlaceQueryAdapter`)입니다.
+아래 `MapEvalServer`의 값은 실험용 조회의 값이라 서비스 API의 값과 구분합니다.
 순위는 고정 값(`public_id` 또는 md5)이라 인기와 관계없습니다. 위 1~3번(임시 DB · 데이터)을 마친 뒤 실행합니다.
 
 ```bash

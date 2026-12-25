@@ -815,9 +815,9 @@ export async function getFeed(id: Id): Promise<Feed> {
 - 개발 시 mock 서버(localhost:4000)를 띄우고, rewrites 대상과 `API_INTERNAL_URL`을 mock 서버로 지정합니다.
 - `BACKEND_URL`을 설정하면 기존 실제 API와 관리자 인증·장소 CRUD·사진 발급·확인을 Spring Boot로 보냅니다. `API_BASE_URL`이 Mock을 가리키면 구형 `mock-media` 경로는 계속 Mock으로 전달됩니다. 백엔드 오류는 그대로 표시합니다.
 - 기본 모드에서는 관리자 발급·확인·장소 API와 바이너리 PUT, 기존 이미지 GET을 Next rewrites가 Mock으로 전달합니다. Spring에서 발급한 외부 PUT은 브라우저가 저장소로 직접 보냅니다. Next 개발 요청 로그에서 관리자 미디어 PUT 경로만 제외합니다.
-- 기본 회원 지도는 Mock입니다. `BACKEND_URL`과 `MEMBER_MAP_BACKEND=1`을 설정하면 `src/proxy.ts`가 지도 GET, UUID 상세 GET, 장소 검색 GET(`/places/search`, #430)을 실제 API에 연결합니다. 세 경로는 장소 id를 주고받으므로 함께 바뀝니다(검색 결과를 눌러 상세를 엶). 화면과 요청 URL은 동일합니다.
+- 기본 회원 지도는 Mock입니다. `BACKEND_URL`과 `MEMBER_MAP_BACKEND=1`을 설정하면 `src/proxy.ts`가 지도 GET(`/places`, `/places/representatives`), UUID 상세 GET, 장소 검색 GET(`/places/search`, #430)을 실제 API에 연결합니다. 이 경로들은 장소 id를 주고받으므로 함께 바뀝니다(검색 결과를 눌러 상세를 엶). 화면과 요청 URL은 동일합니다.
 - 내 장소 만들기(`POST /places`, #312)는 `GET /places`와 경로가 같아 rewrites로 고를 수 없어서 `src/proxy.ts`가 메서드로 골라 **`BACKEND_URL`만 설정하면** 실제 API로 보냅니다(내 지도 저장 `/saved-places`와 짝). 이때 장소 상세(`GET /places/{UUID}`)는 `MEMBER_MAP_BACKEND=1`이 아니면 Mock이라, 만든 장소의 상세는 Mock에서 404입니다. 같은 이유로 ① 설정 > 직접 등록한 장소는 목록(`GET /me/places`, #506)이 `BACKEND_PATHS`로, 수정(`PATCH /places/{UUID}`, #507)이 `src/proxy.ts`에서 만들기와 같이 **`BACKEND_URL`만 설정하면** 백엔드로 갑니다. 다만 수정 화면은 장소 상세(`GET /places/{UUID}`)를 먼저 불러 `isOwner`를 확인하고 저장 뒤 상세로 이동하므로, 화면 전체 흐름은 `MEMBER_MAP_BACKEND=1`일 때 동작합니다. 삭제(`DELETE /places/{UUID}`, #508)도 수정과 같이 `src/proxy.ts`에서 **`BACKEND_URL`만 설정하면** 백엔드로 갑니다. ② 링크 가져오기의 위치 바로잡기에서 '다른 장소 검색'(`GET /places/search`)은 `MEMBER_MAP_BACKEND=1`이 아니면 Mock이라, 거기서 고른 Mock 장소(`p-momo` 등)를 백엔드 `/saved-places`에 저장하면 400입니다. 분석 결과의 장소(백엔드 UUID)와 지도에서 직접 지정한 장소는 저장됩니다.
-- 지도 표시 범위(#300)의 설정(`/me/map-settings`)과 게시물 장소 층(`GET /feeds/places/in-bounds`)도 `BACKEND_PATHS`에 있어 `BACKEND_URL`만 설정하면 실제 API로 갑니다. SYSTEM 장소 층(`GET /places?system=true`)은 위 회원 지도 규칙(`MEMBER_MAP_BACKEND`)을 따릅니다. 그래서 `MEMBER_MAP_BACKEND`가 없으면 게시물 장소를 눌러 여는 장소 상세(`GET /places/{UUID}`)는 Mock이라 404입니다.
+- 지도 표시 범위(#300)의 설정(`/me/map-settings`)과 게시물 장소 층(`GET /feeds/places/in-bounds`)도 `BACKEND_PATHS`에 있어 `BACKEND_URL`만 설정하면 실제 API로 갑니다. SYSTEM 장소 층(`GET /places/representatives`, `GET /places?system=true`)은 위 회원 지도 규칙(`MEMBER_MAP_BACKEND`)을 따릅니다. 그래서 `MEMBER_MAP_BACKEND`가 없으면 게시물 장소를 눌러 여는 장소 상세(`GET /places/{UUID}`)는 Mock이라 404입니다.
 - 저장 장소(`/saved-places`)와 저장 장소 사진(`/saved-places/{id}/photos/**`)은 `BACKEND_PATHS`에 있어 `BACKEND_URL`만 설정하면 실제 API로 갑니다(#301, `MEMBER_MAP_BACKEND`와 관계없음). 이때 지도 · 검색이 Mock이면 Mock 장소 id를 저장하게 되어 백엔드가 400 · 404로 거절하므로, 실제 장소로 확인할 때는 `MEMBER_MAP_BACKEND=1`을 함께 설정합니다(`.env.local.example`).
 - 컬렉션(`/collections`, `/collections/{id}`, 장소 담기 `/collections/{id}/items`, 순서 바꾸기 `/collections/{id}/items/reorder`, 프로필 `/users/{username}/collections`)은 `BACKEND_PATHS`에 있어 `BACKEND_URL`만 설정하면 실제 API로 갑니다(#146 · #352). 담기는 저장 장소(`/saved-places`, 위)에서 고르므로 같은 백엔드끼리 맞습니다. 판매 자격은 `GET /me/creator`의 `status`가 `APPROVED`인지로 봅니다. DTO는 `entities/collection/api/dto.ts`, 변환은 `mapper.ts`입니다. POST의 `price` 누락·null은 무료이고 PUT의 `price` 누락은 기존 가격을 유지하며 `price: null`만 무료 전환입니다. 응답 `saleStatus`는 `FREE` · `PAUSED` · `ON_SALE`이고, 판매 변경 요청은 `PAUSED` · `ON_SALE`만 보냅니다. mapper는 서버의 `isPurchased`, `purchaseId`, `canPurchase`를 사용합니다. 유료 비소유자의 미리보기·잠긴 장소 수와 표지는 서버 응답을 따릅니다. 목록·상세·프로필 카드 쿼리 키에는 요청 회원 ID를 포함합니다. 판매 버전 목록 · 상세(`/collections/{id}/versions`, `/{versionNo}`, #290 · #291)도 `BACKEND_PATHS`에 있습니다. 소유자 전용이라 화면을 떠나면 캐시를 버립니다(`gcTime: 0`). Mock은 결제 승인이 없어 버전이 새로 생기지 않으므로 서연의 `c-photo`에 예전 판매 버전 두 개를 fixture로 둡니다. 별점(`PUT /collections/{id}/rating`)도 `BACKEND_PATHS`에 있습니다. 카드 · 상세 · 프로필의 `ratingAverage` · `ratingCount` · `salesCount`는 유료 컬렉션만 화면에 보여 주고, 상세 `myRating`은 구매를 유지한 사람만 별점 입력(`CollectionRatingPicker`)으로 고칩니다. 점수가 없으면 "별점 없음", 판매가 0이어도 "판매 0"을 보여 줍니다.
 - [common 5.22](common_blueprint.md#522-유료-컬렉션-판매와-결제-및-구매)의 `/payments/prepare` · `/payments/confirm` · `/me/payments` · `/me/purchases/**` · `/purchases/{purchaseId}/refunds` · `/admin/refunds/**`는 Mixed에서 `BACKEND_PATHS`를 통해 백엔드로 보냅니다. `BACKEND_URL`이 없으면 `API_BASE_URL`이 Real·Mock 목적지를 정합니다. 백엔드 오류를 Mock으로 우회하지 않습니다. 레거시 `POST /collections/{id}/purchase`와 `/payments/orders`는 409 `COLLECTION_PURCHASE_UNAVAILABLE`로 차단합니다. PG 웹훅은 백엔드가 직접 받습니다.
@@ -1080,7 +1080,9 @@ app/(main)/map/
     ├── filterSavedPlaces.test.ts
     ├── visitStatus.ts          # 방문 완료 ↔ 가고 싶은 곳 전환 (순수 함수). 장소 카드 · 선택 관리 버튼이 씀
     ├── visitStatus.test.ts
-    ├── savedPinClusters.ts     # 저장 핀 묶기: SYSTEM 핀과 같은 격자 · 줌 기준, 화면 밖 핀 빼기 (순수 함수, #437)
+    ├── representatives.ts      # 줌 12~16: 칸마다 받은 후보 중 그릴 한 곳 고르기, 보이던 장소 유지 (순수 함수)
+    ├── representatives.test.ts
+    ├── savedPinClusters.ts     # 저장 핀 묶기: SYSTEM 대표 장소와 같은 격자 · 줌 기준, 화면 밖 핀 빼기 (순수 함수, #437)
     ├── savedPinClusters.test.ts
     └── mapEval.test.ts         # 지도 조회 측정 (MAP_EVAL_URL이 있을 때만 실행, backend/scripts/map-eval/README.md)
 
@@ -1098,12 +1100,19 @@ shared/map/
 
 **흐름:** 필터는 URL에 있으므로 서버가 처음부터 필터된 결과를 그릴 수 있고, 링크를 공유해도 같은 화면이 열립니다. 1차에는 저장 장소 수가 적으므로 전부 불러오고, 많아지면 `savedPlaceQueries.inBounds(bounds)`(지도 화면 범위 조회, 기획서 8.1)로 바꿉니다. 이때 바뀌는 곳은 `MyMap.tsx`와 `entities/place/api`뿐입니다.
 
-**저장 핀 묶기 (#437):** 저장 장소는 모두 받아 오지만 지도에는 화면 안(SYSTEM 조회와 같이 `quantizePlaceBounds`로 넓힌 범위)의 핀만 올리고, SYSTEM 핀과 같은 기준으로 묶습니다(`map/_lib/savedPinClusters.ts`, 순수 함수).
+**SYSTEM 대표 장소:** 줌 11 이하는 숨기고, 12~16은 격자 칸마다 실제 장소 한 곳(카테고리 원 + 이름표), 17 이상은 전부 그립니다(`systemPlaceView`). 두 조회를 `useSystemPlaces` 하나로 두어, 줌이 16↔17로 바뀔 때도 새 결과가 올 때까지 이전 장소가 남습니다.
+- 고르기(`pickRepresentatives`): 서버가 칸마다 후보 최대 5곳을 순서대로 줍니다(common 5.32). 저장 · 게시물 핀으로 그리는 장소를 뺀 뒤 ① 화면 안의 가장 높은 등급 후보 중 이미 보이던 곳 ② 화면 안에서 가장 앞선 후보 ③ 화면 안에 없으면 가장 앞선 후보(화면 바로 밖) 순서입니다. 등급이 더 높은 후보가 화면에 들어오면 보이던 곳을 유지하지 않습니다.
+- 기억하는 장소는 바로 앞 화면에서 그린 것뿐입니다. 카테고리 · 표시 범위(컬렉션 선택 포함) · 검색에서 고른 장소가 바뀌면 비웁니다. 저장 · 저장 취소 · 게시물 변경은 그 장소가 든 칸만 다시 고릅니다. 이전 조건의 결과를 잠시 보여 주는 동안(`isPlaceholderData`) 고른 것은 기억하지 않습니다.
+- 대표는 복합 건물로 묶지 않습니다(`groupComplexBuildings`의 `keepSingle`). 줌 17 이상의 건물 핀 · 개수 배지 · 목록은 그대로입니다.
+- 검색에서 고른 장소는 표시 범위 · 줌과 관계없이 그립니다. 저장한 곳인데 필터로 빠졌으면 저장 핀으로 더합니다(`withPickedPlace`).
+- 화면 전체의 마커 수 제한과 이름표 겹침 처리는 아직 없습니다. 칸 크기(`mapGridZoom` · 서버 `MapGridPolicy`)와 섞지 않고 고른 뒤의 별도 단계로 둡니다.
+
+**저장 핀 묶기 (#437):** 저장 장소는 모두 받아 오지만 지도에는 화면 안(SYSTEM 조회와 같이 `quantizePlaceBounds`로 넓힌 범위)의 핀만 올리고, SYSTEM 대표 장소와 같은 칸으로 묶습니다(`map/_lib/savedPinClusters.ts`, 순수 함수).
 - 격자: 백엔드 `MapGridPolicy.cellSizeAtZoom`과 같은 식(칸 크기 `2^(6-줌)`도, 위도는 메르카토르)으로 `floor(lng / 칸)` · `floor(메르카토르 위도 / 칸)`마다 묶습니다. 한 칸에 1곳이면 낱개 핀입니다. 줌은 `shared/map`의 `mapGridZoom`으로 맞춘 정수이고, SYSTEM 조회에도 같은 값을 `zoom`으로 보냅니다.
 - 화면 가장자리: 범위에 걸친 칸은 화면 밖 부분까지 셉니다(백엔드 `MapCells`와 같음). 지도를 옮겨도 같은 칸의 개수와 위치가 바뀌지 않습니다.
-- 겹침: 같은 장소(id)는 내 저장 → 게시물 → SYSTEM 순서로 한 번만 그립니다(`nearbyToShow.ts`). SYSTEM 묶음 개수에서도 저장한 장소를 뺍니다(`excludeSaved`).
+- 겹침: 같은 장소(id)는 내 저장 → 게시물 → SYSTEM 순서로 한 번만 그립니다(`nearbyToShow.ts`). SYSTEM 대표 후보에서도 저장한 장소를 뺍니다.
 - 줌: 17 이상은 모두 낱개 핀, 16 이하는 격자 묶음입니다. SYSTEM 핀은 11 이하에서 숨기지만 저장 핀은 사라지면 안 되므로 같은 격자로 계속 묶습니다.
-- 묶음은 저장 핀(가고 싶은 곳) 색 숫자 원(`saved-cluster:` id)으로 SYSTEM 묶음(진한 회색)과 구분합니다. 누르면 SYSTEM 묶음처럼 그 범위로 확대하고, 확대해도 나뉘지 않으면(`isStackedCluster`) `SavedClusterSheet` 목록을 엽니다. 선택한 핀은 묶지 않습니다.
+- 묶음은 저장 핀(가고 싶은 곳) 색 숫자 원(`saved-cluster:` id)입니다. 누르면 그 범위로 확대하고, 확대해도 나뉘지 않으면(`isStackedCluster`) `SavedClusterSheet` 목록을 엽니다. 선택한 핀은 묶지 않습니다.
 - 낱개 저장 핀은 크기 · 색(방문 상태별 저장 핀 색)을 그대로 두고, 원 안에 장소 카테고리 아이콘(`savedPinIcon`, SYSTEM 핀과 같은 아이콘)을 그립니다. 기타 · 모르는 카테고리는 기타 아이콘이 핀 모양이라 아이콘 없이 빈 원입니다. 숫자는 묶음 핀에만 쓰고, 저장 순서 번호는 보여 주지 않습니다(#490). 지도에는 `MapMarker.icon`으로 넘기고, 핀 색 설정의 미리 보기도 같은 모습입니다.
 - 이유: 네이버 지도는 마커가 많을수록 마커를 떼고 붙이는 비용이 커져, 저장 장소가 많으면(시드 회원 1,523곳) '내 장소만' 검색 · 축소가 1초 넘게 멈췄습니다(#436).
 
