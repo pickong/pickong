@@ -70,7 +70,8 @@ public class JusoGeocodeAdapter implements AddressGeocodePort {
         }
         try {
             SearchPage page = search(keyword.get());
-            Choice choice = choose(page, AddressNormalizer.roadAddress(address));
+            Optional<RoadAddress> road = AddressNormalizer.roadAddress(address);
+            Choice choice = choose(page, road);
             if (choice.status() != Status.FOUND) {
                 return GeocodeResult.of(choice.status());
             }
@@ -79,7 +80,8 @@ public class JusoGeocodeAdapter implements AddressGeocodePort {
                 return GeocodeResult.of(Status.NOT_FOUND);
             }
             return converter.toWgs84(utmk.get()[0], utmk.get()[1])
-                    .map(point -> GeocodeResult.found(point, choice.address().roadAddress()))
+                    .map(point -> GeocodeResult.found(point, choice.address().roadAddress(),
+                            road.isPresent() || AddressNormalizer.isSameLot(address, choice.address().jibunAddress())))
                     .orElseGet(() -> {
                         log.warn("좌표 변환 결과가 한국 범위 밖: {}", choice.address().roadAddress());
                         return GeocodeResult.of(Status.UNAVAILABLE);
@@ -97,7 +99,7 @@ public class JusoGeocodeAdapter implements AddressGeocodePort {
     }
 
     /** 검색 결과 한 건 (좌표제공 API에 넘길 값) */
-    record JusoAddress(String roadAddress, String sigungu, String road, boolean underground, int mainNo, int subNo,
+    record JusoAddress(String roadAddress, String jibunAddress, String sigungu, String road, boolean underground, int mainNo, int subNo,
                        String admCd, String rnMgtSn) {
     }
 
@@ -159,6 +161,7 @@ public class JusoGeocodeAdapter implements AddressGeocodePort {
         for (JsonNode juso : results.path("juso")) {
             addresses.add(new JusoAddress(
                     juso.path("roadAddrPart1").asString(juso.path("roadAddr").asString("")),
+                    juso.path("jibunAddr").asString(""),
                     juso.path("sggNm").asString(""),
                     juso.path("rn").asString(""),
                     "1".equals(juso.path("udrtYn").asString("0")),

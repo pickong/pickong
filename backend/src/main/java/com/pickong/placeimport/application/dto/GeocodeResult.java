@@ -8,8 +8,9 @@ import java.util.Objects;
  *
  * @param point       WGS84 위도 · 경도. FOUND일 때만
  * @param roadAddress 찾은 건물의 도로명주소. FOUND일 때만
+ * @param sameAddress 찾은 건물의 주소가 물어본 주소와 같은지 확인했는지. false면 좌표 안내에만 쓰고 장소를 확정하는 근거로 쓰지 않습니다.
  */
-public record GeocodeResult(Status status, GeoPoint point, String roadAddress) {
+public record GeocodeResult(Status status, GeoPoint point, String roadAddress, boolean sameAddress) {
 
     public enum Status {
         /** 한 건물로 정해짐 */
@@ -30,10 +31,14 @@ public record GeocodeResult(Status status, GeoPoint point, String roadAddress) {
     }
 
     public static GeocodeResult found(GeoPoint point, String roadAddress) {
-        return new GeocodeResult(Status.FOUND, point, roadAddress);
+        return found(point, roadAddress, true);
+    }
+
+    public static GeocodeResult found(GeoPoint point, String roadAddress, boolean sameAddress) {
+        return new GeocodeResult(Status.FOUND, point, roadAddress, sameAddress);
     }
 
     public static GeocodeResult of(Status status) {
-        return new GeocodeResult(status, null, null);
+        return new GeocodeResult(status, null, null, false);
     }
 }

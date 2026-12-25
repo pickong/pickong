@@ -109,6 +109,23 @@ public final class AddressNormalizer {
         return Optional.empty();
     }
 
+    /**
+     * 본문의 지번주소(query)와 검색 결과의 지번주소가 같은 땅을 가리키는지. 동 · 리 이름과 번지가 같고, query에 적힌 시도 · 시군구가
+     * 결과에도 있어야 합니다. 도로명주소이거나 번지가 없으면 false
+     */
+    public static boolean isSameLot(String query, String result) {
+        if (roadAddress(query).isPresent()) {
+            return false;
+        }
+        List<String> a = searchKeyword(query).map(AddressNormalizer::tokens).orElse(List.of());
+        List<String> b = searchKeyword(result).map(AddressNormalizer::tokens).orElse(List.of());
+        if (a.size() < 2 || b.size() < 2) {
+            return false;
+        }
+        return a.subList(a.size() - 2, a.size()).equals(b.subList(b.size() - 2, b.size()))
+                && a.subList(0, a.size() - 2).stream().allMatch(region -> b.stream().anyMatch(t -> t.startsWith(region)));
+    }
+
     private static Optional<String> number(List<String> tokens, int at) {
         if (at >= tokens.size()) {
             return Optional.empty();

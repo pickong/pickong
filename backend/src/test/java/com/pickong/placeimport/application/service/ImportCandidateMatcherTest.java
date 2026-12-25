@@ -8,12 +8,15 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.pickong.common.domain.GeoPoint;
+import com.pickong.place.application.dto.PlaceSearchItem;
 import com.pickong.place.application.port.in.PlaceSearchUseCase;
 import com.pickong.placeimport.application.dto.GeocodeResult;
 import com.pickong.placeimport.application.port.out.AddressGeocodePort;
 import com.pickong.placeimport.domain.vo.ExtractedCandidate;
 import java.time.Duration;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -62,6 +65,43 @@ class ImportCandidateMatcherTest {
         new ImportCandidateMatcher(places, geocoder, Duration.ofSeconds(30), now::get).match(candidates(6));
 
         verify(geocoder, times(3)).geocode(anyString());
+    }
+
+    @Test
+    @DisplayName("지번주소는 좌표를 찾으면서 받은 도로명주소로 다시 맞춤: 확인되면 좌표 없음, 같은 장소를 가리키는 다른 후보는 중복")
+    void matchesAgainWithRoadAddress() {
+        inBuilding("서울특별시 성동구 연무장길 12", "카페 온유");
+        when(geocoder.geocode(LOT)).thenReturn(GeocodeResult.found(POINT, "서울특별시 성동구 연무장길 12"));
+
+        var result = new ImportCandidateMatcher(places, geocoder).match(List.of(
+                new ExtractedCandidate("카페온유", "서울 성동구 연무장길 12", null, null),
+                new ExtractedCandidate("카페 온유", LOT, null, null)));
+
+        assertThat(result.get(1).matchedPlace().name()).isEqualTo("카페 온유");
+        assertThat(result.get(1).extractedAddress()).isEqualTo(LOT);
+        assertThat(result.get(1).geocodedLocation()).isNull();
+        assertThat(result.get(1).duplicateOf()).isEqualTo("c1");
+        verify(geocoder, times(1)).geocode(anyString());
+    }
+
+    @Test
+    @DisplayName("찾은 건물의 주소가 물어본 주소와 같은지 확인되지 않았으면 좌표만 쓰고 장소는 확정하지 않음")
+    void unverifiedAddressIsOnlyALocation() {
+        inBuilding("서울특별시 성동구 연무장길 12", "카페 온유");
+        when(geocoder.geocode(LOT)).thenReturn(GeocodeResult.found(POINT, "서울특별시 성동구 연무장길 12", false));
+
+        var result = new ImportCandidateMatcher(places, geocoder).match(List.of(new ExtractedCandidate("카페 온유", LOT, null, null)));
+
+        assertThat(result.get(0).needsReview()).isTrue();
+        assertThat(result.get(0).geocodedLocation().roadAddress()).isEqualTo("서울특별시 성동구 연무장길 12");
+    }
+
+    private static final String LOT = "서울 성동구 성수동2가 300-1";
+    private static final GeoPoint POINT = new GeoPoint(37.5, 127.0);
+
+    private void inBuilding(String address, String name) {
+        when(places.searchByRoadAddress(address, ImportCandidateMatcher.BUILDING_LIMIT)).thenReturn(List.of(new PlaceSearchItem(
+                UUID.randomUUID(), name, address, "서울특별시 성동구", 37.5, 127.0, "CAFE", "SYSTEM", "PUBLIC", null, null)));
     }
 
     private static List<ExtractedCandidate> candidates(int n) {
