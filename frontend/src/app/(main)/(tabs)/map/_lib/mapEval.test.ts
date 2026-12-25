@@ -1,11 +1,11 @@
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterAll, beforeAll, describe, it } from "vitest";
+import { afterAll, beforeAll, describe, it, vi } from "vitest";
 import { formatClusterCount, placeApi, quantizePlaceBounds, savedPlaceApi, type PlaceCluster, type PlacesInBounds, type SavedPlace } from "@/entities/place";
 import { postApi } from "@/entities/post";
 import type { LatLng, LatLngBounds } from "@/shared/lib/geo";
-import type { MapMarker } from "@/shared/map";
+import { mapGridZoom, type MapMarker } from "@/shared/map";
 import { toClusterMarker } from "../../../_lib/clusterMarker";
 import { toBuildingMarker } from "./buildingMarker";
 import { groupComplexBuildings } from "./complexBuildings";
@@ -130,11 +130,11 @@ async function fetchSystem(view: View): Promise<PlacesInBounds> {
   if (mode === "hidden") return { places: [], clusters: [] };
   const filter = { category: null, system: true, excludeSaved: true };
   if (mode === "all") return { places: await placeApi.listInBounds(area, filter), clusters: [] };
-  return placeApi.inBounds(area, filter);
+  return placeApi.inBounds(area, { ...filter, zoom: mapGridZoom(view.zoom) });
 }
 
 /** 이 화면에서 SYSTEM 묶음 한 칸의 크기(도) */
-const systemCell = (view: View) => mapGridCellSize(quantizePlaceBounds(boundsOf(view)));
+const systemCell = (view: View) => mapGridCellSize(mapGridZoom(view.zoom));
 
 /** 서버가 묶을 때 읽는 범위 안인지 */
 function inSystemRange(p: LatLng, view: View): boolean {
@@ -275,9 +275,11 @@ describe.skipIf(!BASE_URL)("지도 조회 측정", () => {
   beforeAll(() => {
     if (!OUT_DIR || SECRET.length < 32) throw new Error("MAP_EVAL_OUT과 MAP_EVAL_JWT_SECRET(32자 이상)이 필요해요.");
     mkdirSync(OUT_DIR, { recursive: true });
+    vi.stubEnv("NEXT_PUBLIC_NAVER_MAP_GL", "1"); // 화면 좌표를 GL 줌으로 계산합니다
     globalThis.fetch = evalFetch as typeof fetch;
   });
   afterAll(() => {
+    vi.unstubAllEnvs();
     globalThis.fetch = originalFetch;
   });
 

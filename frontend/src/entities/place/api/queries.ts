@@ -18,7 +18,7 @@ export const placeKeys = {
   bounds: () => [...placeKeys.all, "bounds"] as const,
   clusters: () => [...placeKeys.all, "cluster"] as const,
   inBounds: (key: string, category: PlaceCategory | null, options: PlaceBoundsOptions = {}) =>
-    [...placeKeys.bounds(), key, category, options.system ?? null, options.cluster ?? true, options.excludeSaved ?? false] as const,
+    [...placeKeys.bounds(), key, category, options.system ?? null, options.cluster ?? true, options.excludeSaved ?? false, options.zoom ?? null] as const,
   inCluster: (id: string, category: PlaceCategory | null, options: ClusterPlacesOptions = {}) =>
     [...placeKeys.clusters(), id, category, options.system ?? null, options.excludeSaved ?? false] as const,
   saved: () => ["saved-places"] as const,
@@ -60,11 +60,13 @@ export const useSavedPlaces = (enabled = true, refetchOnMount?: "always") =>
  * - system: true면 출처가 SYSTEM인 장소만, false면 SYSTEM이 아닌 장소만. 없으면 전체
  * - excludeSaved: true면 내가 저장한 장소를 뺍니다. 저장 핀을 따로 그리는 화면에서 묶음 개수에 또 세지 않게 합니다
  * - cluster: false면 묶지 않고 장소만 돌려받습니다 (서버 최대 500곳). 기본은 묶음
+ * - zoom: 묶는 칸 크기를 정하는 화면 줌(shared/map의 mapGridZoom). 묶을 때만 씁니다. 없으면 서버가 범위 크기로 정합니다
  */
 export interface PlaceBoundsOptions {
   system?: boolean;
   excludeSaved?: boolean;
   cluster?: boolean;
+  zoom?: number;
 }
 
 /** 묶음 하나의 장소 목록 조건. 그 묶음을 만들 때와 같아야 개수와 목록이 맞습니다. */
@@ -89,12 +91,14 @@ export function usePlacesInBounds(
   const quantized = allowed && bounds ? quantizePlaceBounds(bounds) : null;
   const key = quantized ? placeBoundsCacheKey(quantized) : "";
   const filter = { category: categoryFilter(category), system: options.system, excludeSaved: options.excludeSaved };
+  // 묶지 않는 목록은 줌과 관계없으므로 캐시 키에도 넣지 않습니다.
+  const zoom = options.cluster === false ? undefined : options.zoom;
   const result = useQuery({
-    queryKey: placeKeys.inBounds(key || "none", filter.category, options),
+    queryKey: placeKeys.inBounds(key || "none", filter.category, { ...options, zoom }),
     queryFn: async ({ signal }): Promise<PlacesInBounds> =>
       options.cluster === false
         ? { places: await placeApi.listInBounds(quantized!, filter, signal), clusters: [] }
-        : placeApi.inBounds(quantized!, filter, signal),
+        : placeApi.inBounds(quantized!, { ...filter, zoom }, signal),
     enabled: !!quantized,
     placeholderData: keepPreviousData,
     staleTime: 60_000,

@@ -40,6 +40,11 @@ export interface PlaceBoundsFilter {
   excludeSaved?: boolean;
 }
 
+/** 묶음 조회 조건. zoom: 화면의 지도 줌(mapGridZoom). 묶는 칸 크기를 줌으로 정합니다. 없으면 서버가 범위 크기로 정합니다 */
+export interface PlaceMapFilter extends PlaceBoundsFilter {
+  zoom?: number;
+}
+
 const boundsQuery = (b: LatLngBounds, { category, system, excludeSaved }: PlaceBoundsFilter) => ({
   bbox: [b.west, b.south, b.east, b.north].join(","),
   ...(category && { category }),
@@ -60,8 +65,8 @@ export const placeApi = {
   detail: async (id: string, signal?: AbortSignal) =>
     toPlaceDetail(await http.get<PlaceDetailDto>("/places/" + encodeURIComponent(id), { signal })),
   /** 지도 범위 안의 장소 (일반 지도처럼 주변 장소를 깔아 두는 용도). 많으면 서버가 묶어서 돌려줍니다. */
-  inBounds: async (b: LatLngBounds, filter: PlaceBoundsFilter, signal?: AbortSignal): Promise<PlacesInBounds> =>
-    toPlacesInBounds(await http.get<PlacesInBoundsDto>("/places", { query: boundsQuery(b, filter), signal })),
+  inBounds: async (b: LatLngBounds, { zoom, ...filter }: PlaceMapFilter, signal?: AbortSignal): Promise<PlacesInBounds> =>
+    toPlacesInBounds(await http.get<PlacesInBoundsDto>("/places", { query: { ...boundsQuery(b, filter), zoom }, signal })),
   /** 지도 범위 안의 장소 목록. 묶지 않습니다 (한 묶음에 든 장소를 보여 주는 용도) */
   listInBounds: async (b: LatLngBounds, filter: PlaceBoundsFilter, signal?: AbortSignal): Promise<MapPlace[]> =>
     toPlacesInBounds(

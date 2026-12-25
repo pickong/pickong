@@ -129,7 +129,7 @@ class PlaceMapQueryAdapterTest {
         long me = user("map_me");
         save(me, "내 저장");
         save(user("map_other"), "남의 저장");
-        PlaceMapQuery query = new PlaceMapQuery(AREA.west(), AREA.south(), AREA.east(), AREA.north(), null, true, me);
+        PlaceMapQuery query = new PlaceMapQuery(AREA.west(), AREA.south(), AREA.east(), AREA.north(), null, true, me, null);
 
         assertThat(port.groupByGrid(AREA, 0.0625)).singleElement()
                 .satisfies(g -> assertThat(g.cluster().count()).isEqualTo(3));

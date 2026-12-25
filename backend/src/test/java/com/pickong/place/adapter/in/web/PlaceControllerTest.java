@@ -131,7 +131,7 @@ class PlaceControllerTest {
         LoginUser viewer = new LoginUser(7L);
         SecurityContextHolder.getContext().setAuthentication(
                 UsernamePasswordAuthenticationToken.authenticated(viewer, null, List.of()));
-        PlaceMapQuery withoutMine = new PlaceMapQuery(126.0, 37.0, 127.0, 38.0, null, true, 7L);
+        PlaceMapQuery withoutMine = new PlaceMapQuery(126.0, 37.0, 127.0, 38.0, null, true, 7L, null);
         PlaceMapQuery everything = new PlaceMapQuery(126.0, 37.0, 127.0, 38.0, null, true);
         given(places.findMap(withoutMine)).willReturn(new PlaceMapResult(List.of(), List.of()));
         given(places.findInBounds(withoutMine)).willReturn(List.of());
@@ -144,6 +144,19 @@ class PlaceControllerTest {
         verify(places).findMap(withoutMine);
         mockMvc.perform(request.param("cluster", "false")).andExpect(status().isOk());
         verify(places).findInBounds(withoutMine);
+    }
+
+    @Test
+    @DisplayName("zoom을 전달하고, 숫자가 아니면 400")
+    void zoom() throws Exception {
+        PlaceMapQuery query = new PlaceMapQuery(126.0, 37.0, 127.0, 38.0, null, true, null, 15);
+        given(places.findMap(query)).willReturn(new PlaceMapResult(List.of(), List.of()));
+
+        mockMvc.perform(get("/places").param("bbox", "126,37,127,38").param("system", "true").param("zoom", "15"))
+                .andExpect(status().isOk());
+        verify(places).findMap(query);
+        mockMvc.perform(get("/places").param("bbox", "126,37,127,38").param("zoom", "15.5"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

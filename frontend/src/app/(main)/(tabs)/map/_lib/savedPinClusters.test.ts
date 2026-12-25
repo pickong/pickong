@@ -1,13 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SavedPlace } from "@/entities/place";
 import {
   findSavedCluster,
   layoutSavedPins,
   mapGridCellSize,
-  MAX_CELLS_PER_SIDE,
-  mercatorLatitude,
   toSavedClusterMarker,
 } from "./savedPinClusters";
+
+beforeAll(() => vi.stubEnv("NEXT_PUBLIC_NAVER_MAP_GL", "1"));
+afterAll(() => vi.unstubAllEnvs());
 
 const saved = (id: string, lat: number, lng: number): SavedPlace =>
   ({ id, place: { id: `p-${id}`, name: id, location: { lat, lng } } }) as unknown as SavedPlace;
@@ -16,38 +17,17 @@ const saved = (id: string, lat: number, lng: number): SavedPlace =>
 const view = { west: 127.03, south: 37.54, east: 127.06, north: 37.55 };
 const ids = (list: SavedPlace[]) => list.map((s) => s.id);
 
-describe("mapGridCellSize (백엔드 MapGridPolicy.cellSize와 같은 식)", () => {
-  it("긴 변을 최대 칸 수로 나눈 값을 2의 거듭제곱으로 올린다", () => {
-    // 가로 0.03도 → 0.003 → 2^-8
-    expect(mapGridCellSize({ west: 127.0, south: 37.49, east: 127.03, north: 37.5 })).toBe(2 ** -8);
-  });
-
-  it("긴 변은 최대 칸 수의 절반에서 최대 칸 수 사이로 나뉜다", () => {
-    for (const width of [0.002, 0.01, 0.0375, 0.1, 1, 30]) {
-      const cells = width / mapGridCellSize({ west: 127, south: 37.5, east: 127 + width, north: 37.5 + width / 100 });
-      expect(cells).toBeGreaterThanOrEqual(MAX_CELLS_PER_SIDE / 2 - 1e-6);
-      expect(cells).toBeLessThanOrEqual(MAX_CELLS_PER_SIDE + 1e-6);
+describe("mapGridCellSize (백엔드 MapGridPolicy.cellSizeAtZoom과 같은 식)", () => {
+  it("정수 줌에서 한 칸이 화면의 약 91px이다", () => {
+    for (const zoom of [5, 12, 15, 20]) {
+      const degreesPerPixel = 360 / 512 / 2 ** zoom;
+      expect(mapGridCellSize(zoom) / degreesPerPixel).toBeCloseTo(91.02, 2);
     }
   });
 
-  it("크기가 같은 범위는 지도를 옮겨도 칸 크기가 같다", () => {
-    expect(mapGridCellSize({ west: 127.01, south: 37.5, east: 127.04, north: 37.51 })).toBe(
-      mapGridCellSize({ west: 127.0, south: 37.49, east: 127.03, north: 37.5 }),
-    );
-  });
-
-  it("세로가 더 길면 메르카토르 위도 차이로 정한다", () => {
-    const tall = { west: 127, south: 37, east: 127.001, north: 38 };
-    const height = mercatorLatitude(38) - mercatorLatitude(37);
-    expect(mapGridCellSize(tall)).toBe(2 ** Math.ceil(Math.log2(height / MAX_CELLS_PER_SIDE)));
-  });
-
-  it("점이나 전 세계 범위에도 0보다 큰 유한한 값을 돌려준다", () => {
-    for (const b of [{ west: 127, south: 37, east: 127, north: 37 }, { west: -180, south: -90, east: 180, north: 90 }]) {
-      const cell = mapGridCellSize(b);
-      expect(cell).toBeGreaterThan(0);
-      expect(Number.isFinite(cell)).toBe(true);
-    }
+  it("한 단계 확대하면 정확히 절반이 된다", () => {
+    expect(mapGridCellSize(12)).toBe(2 ** -6);
+    expect(mapGridCellSize(13)).toBe(2 ** -7);
   });
 });
 
@@ -109,6 +89,15 @@ describe("layoutSavedPins", () => {
     const list = [saved("a", 37.5451, 127.0401), saved("b", 37.5452, 127.0402)];
     const moved = { west: view.west + 0.002, south: view.south + 0.001, east: view.east + 0.002, north: view.north + 0.001 };
     expect(layoutSavedPins(list, moved, 14).clusters[0].id).toBe(layoutSavedPins(list, view, 14).clusters[0].id);
+  });
+
+  it("같은 줌이면 화면 크기와 위치가 달라도 칸이 같다", () => {
+    // 범위로 칸을 정하던 때는 세로로 긴 화면에서 범위가 조금만 커져도 칸이 두 배가 됐다
+    const list = [saved("a", 37.5451, 127.0401), saved("b", 37.5452, 127.0402)];
+    const tall = { west: 127.035, south: 37.538, east: 127.046, north: 37.553 };
+    const id = layoutSavedPins(list, tall, 15).clusters[0].id;
+    expect(layoutSavedPins(list, { ...tall, north: 37.5545 }, 15).clusters[0].id).toBe(id);
+    expect(layoutSavedPins(list, { ...tall, south: 37.543, north: 37.547 }, 15).clusters[0].id).toBe(id);
   });
 
   it("시드 회원처럼 저장 장소가 많아도 화면 안 장소만 낱개 · 묶음으로 나눈다 (#436)", () => {

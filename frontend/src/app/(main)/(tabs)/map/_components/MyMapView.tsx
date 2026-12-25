@@ -27,7 +27,7 @@ import { CollectionAddSheet, PlaceSaveToggle, SavePlaceButton, SavePlaceSheet } 
 import { routes } from "@/shared/config/routes";
 import { cn } from "@/shared/lib/cn";
 import { getCurrentPosition, type LatLng, type LatLngBounds } from "@/shared/lib/geo";
-import { MapView, type MapMarker } from "@/shared/map";
+import { mapGridZoom, MapView, type MapMarker } from "@/shared/map";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button, ButtonLink } from "@/shared/ui/Button";
 import { Badge, Skeleton, Thumb } from "@/shared/ui/display";
@@ -150,6 +150,7 @@ export const MyMapView = memo(function MyMapView({
     system: true,
     excludeSaved: true,
     cluster: systemView === "cluster",
+    zoom: mapGridZoom(zoom),
   });
   // 조회 실패: 실패한 층은 빈 목록으로 그리고(내 장소 핀은 그대로) 지도 위에 안내 + 다시 시도
   const layerError = layerLoadErrorMessage({ feed: feedQuery.isError, system: systemQuery.isError });

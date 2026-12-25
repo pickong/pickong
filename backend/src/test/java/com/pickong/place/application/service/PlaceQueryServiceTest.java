@@ -84,6 +84,40 @@ class PlaceQueryServiceTest {
     }
 
     @Test
+    @DisplayName("줌을 받으면 범위 크기가 달라도 줌에 맞는 같은 칸으로 묶는다")
+    void gridByZoom() {
+        // 줌 15 화면을 100m씩 다르게 넓힌 두 범위
+        PlaceMapQuery narrow = new PlaceMapQuery(127.022, 37.492, 127.033, 37.504, null, true, null, 15);
+        PlaceMapQuery wide = new PlaceMapQuery(127.022, 37.488, 127.034, 37.505, null, true, null, 15);
+        given(placeMap.groupByGrid(any(), anyDouble())).willReturn(List.of());
+
+        service.findMap(narrow);
+        service.findMap(wide);
+
+        verify(placeMap).groupByGrid(narrow, 0x1p-9);
+        verify(placeMap).groupByGrid(wide, 0x1p-9);
+    }
+
+    @Test
+    @DisplayName("줌에 비해 범위가 너무 넓으면 칸이 수만 개가 되지 않도록 범위로 칸 크기를 정한다")
+    void gridByZoomTooManyCells() {
+        PlaceMapQuery query = new PlaceMapQuery(127.0, 37.4, 127.1, 37.5, null, true, null, 21);
+        given(placeMap.groupByGrid(any(), anyDouble())).willReturn(List.of());
+
+        service.findMap(query);
+
+        verify(placeMap).groupByGrid(query, 0x1p-6);
+    }
+
+    @Test
+    @DisplayName("받는 범위를 벗어난 줌은 조회하지 않고 거절한다")
+    void invalidZoom() {
+        assertRejected(new PlaceMapQuery(127.0, 37.4, 127.01, 37.41, null, true, null, 10), CommonErrorCode.INVALID_INPUT);
+        assertRejected(new PlaceMapQuery(127.0, 37.4, 127.01, 37.41, null, true, null, 22), CommonErrorCode.INVALID_INPUT);
+        verifyNoInteractions(placeMap);
+    }
+
+    @Test
     @DisplayName("목록은 최대 개수를 전달한다")
     void list() {
         given(placeMap.list(QUERY, PlaceQueryService.MAX_LIST)).willReturn(List.of());

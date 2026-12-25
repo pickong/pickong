@@ -54,4 +54,10 @@ describe("지도 범위 조회 mock", () => {
     const list = await get({ ...query, excludeSaved: "true", cluster: "false" });
     expect(list.json.places.map((p: { id: string }) => p.id).sort()).toEqual([`${PREFIX}nobody`, `${PREFIX}other`]);
   });
+
+  it("zoom이 11~21 정수가 아니면 400", async () => {
+    const query = { bbox: "130,35,130.01,35.01", system: "true" };
+    expect((await get({ ...query, zoom: "15" })).status).toBe(200);
+    for (const zoom of ["10", "22", "15.5", "abc"]) expect((await get({ ...query, zoom })).status).toBe(400);
+  });
 });
