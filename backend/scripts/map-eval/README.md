@@ -47,3 +47,33 @@ MAP_EVAL_URL=http://localhost:8099 MAP_EVAL_OUT=<결과 폴더> npx vitest run m
 
 브라우저와 네이버 지도를 쓰지 않는 **오프라인 재현**입니다. 요청은 실제 백엔드로 보내고 화면이 쓰는 함수로 마커를 계산하지만,
 화면 위치는 512px 타일 식으로 계산합니다.
+
+## 격자 대표 장소 비교 실험
+
+숫자 묶음 대신 칸마다 대표 장소를 고르는 방식을 비교합니다. 서비스 코드에는 들어가지 않는 실험입니다.
+순위는 고정 값(`public_id` 또는 md5)이라 인기와 관계없습니다. 위 1~3번(임시 DB · 데이터)을 마친 뒤 실행합니다.
+
+```bash
+# 대량 데이터 DB (백엔드를 끈 상태에서 복제)
+P="docker exec -i pickong-map-eval psql -U pickong"
+for d in s100k s1m d1m; do $P -qc "CREATE DATABASE $d TEMPLATE pickong"; done            # bash에서 실행
+$P -d s100k -v total=100000  -v spread=1 < backend/scripts/map-eval/scale.sql   # 전국으로 늘어남(측정 지역 밀도 그대로)
+$P -d s1m   -v total=1000000 -v spread=1 < backend/scripts/map-eval/scale.sql
+$P -d d1m   -v total=1000000 -v spread=0 < backend/scripts/map-eval/scale.sql   # 같은 지역이 약 18배 빽빽해짐(최악)
+
+# SQL 비교: 결과가 서로 같은지 · 지연 시간(pgbench) · 실행 계획
+cd backend/scripts/map-eval/representative
+node sqlBench.mjs verify pickong <결과 폴더>
+node sqlBench.mjs bench pickong <결과 폴더> all 20
+node sqlBench.mjs explain pickong <결과 폴더>
+
+# 고르는 방식 비교 (오프라인 재현)
+docker exec -i pickong-map-eval psql -U pickong -qAt < backend/scripts/map-eval/representative/dump.sql > dump.jsonl
+cd frontend && MAP_EVAL_DUMP=<dump.jsonl> MAP_EVAL_OUT=<결과 폴더> npx vitest run map/_lib/representativeEval
+
+# 실제 Spring API: 테스트 소스의 MapEvalServer(실제 앱 + 실험용 조회 GET /places/eval-representatives)를 띄운 뒤
+# 위 명령에 MAP_EVAL_URL · MAP_EVAL_JWT_SECRET을 더해 다시 실행합니다. 대량 DB에서는 MAP_EVAL_SCALED=1
+```
+
+- `sqlBench.mjs`의 방식 이름은 `파일[-fast][@순위][:칸마다 개수]`입니다. `-fast`는 좌표 변환과 로그 계산을 줄인 조회(`_spots_fast.sql`)입니다.
+- pgbench 시간은 연결 하나로 SQL만 잰 값이고 계획 시간이 들어 있습니다. EXPLAIN은 매번 새 연결이라 계획 시간에 PostGIS를 처음 읽는 시간이 섞입니다.
