@@ -13,6 +13,7 @@ import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button } from "@/shared/ui/Button";
 import { useToast } from "@/shared/ui/Toast";
 import {
+  applyPlaceToEmptyPhotos,
   fromPost,
   hasDraftChanges,
   moveItem,
@@ -221,6 +222,14 @@ function ComposeFlowBody({ editing }: { editing?: Post }) {
             onAddPhotos={() => {
               setSelectReturnsToItems(true);
               setStep("select");
+            }}
+            onApplyPlaceToEmpty={(place) => {
+              // 장소 없는 사진에만 붙임 (이미 장소가 있는 사진은 덮어쓰지 않음) (#651)
+              const r = applyPlaceToEmptyPhotos(items, place);
+              setItems(r.items);
+              toast({
+                message: `${place.name} 장소를 사진 ${r.applied}장에 붙였어요${r.kept > 0 ? ` (이미 장소가 있는 ${r.kept}장은 그대로)` : ""}`,
+              });
             }}
             onBack={() => {
               // 수정은 항목 정리부터 시작하므로 뒤로가기 = 게시물로 돌아감

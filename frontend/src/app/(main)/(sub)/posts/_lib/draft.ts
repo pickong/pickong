@@ -154,6 +154,34 @@ export function sessionPlaces(items: DraftItem[], index: number): Place[] {
   });
 }
 
+/** 장소가 없는 사진 수 (텍스트는 제외). [같은 장소 붙이기]를 쓸 수 있는지 정하는 데 씀 (#651) */
+export function photosWithoutPlace(items: DraftItem[]): number {
+  return items.filter((i) => i.kind === "photo" && !i.place).length;
+}
+
+/**
+ * [같은 장소 붙이기] (#651): 장소가 없는 사진에만 같은 장소를 붙임 (한 번 적용, 이후 추가한 사진은 건드리지 않음)
+ * 이미 장소가 있는 사진은 덮어쓰지 않고, 텍스트 항목은 대상이 아님
+ * @returns applied 붙인 사진 수, kept 이미 장소가 있어 그대로 둔 사진 수
+ */
+export function applyPlaceToEmptyPhotos(
+  items: DraftItem[],
+  place: Place,
+): { items: DraftItem[]; applied: number; kept: number } {
+  let applied = 0;
+  let kept = 0;
+  const next = items.map((i) => {
+    if (i.kind !== "photo") return i;
+    if (i.place) {
+      kept++;
+      return i;
+    }
+    applied++;
+    return { ...i, place };
+  });
+  return { items: next, applied, kept };
+}
+
 /** [이전 한마디 가져오기]: 앞쪽 사진 중 가장 가까운, 본문이 있는 사진의 본문. 글자만 복사함(원본과 연결하지 않음) */
 export function previousCaption(items: DraftItem[], index: number): string | null {
   for (let i = index - 1; i >= 0; i--) {
