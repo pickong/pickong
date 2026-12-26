@@ -10,30 +10,35 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Place } from "@/entities/place";
 import { cn } from "@/shared/lib/cn";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button } from "@/shared/ui/Button";
 import { Photo } from "@/shared/ui/display";
 import { Textarea } from "@/shared/ui/form";
-import { BottomCta, Screen, TopBar } from "@/shared/ui/layout";
+import { Screen, TopBar } from "@/shared/ui/layout";
 import {
   countOf,
   hasCaptions,
   MAX_ITEM_TEXT,
   MAX_NOTES,
+  photosWithoutPlace,
   previousCaption,
   sessionPlaces,
   type DraftItem,
 } from "../_lib/draft";
 import { PlacePickerSheet } from "./PlacePickerSheet";
 
+/** 장소 고르는 시트를 항목이 아니라 "장소 없는 사진 전체"용으로 열었다는 표시 (항목 key와 겹치지 않는 값) */
+const PICK_FOR_EMPTY = "__empty-photos__";
+
 /**
  * 항목 편집 (#308): 사진 · 텍스트를 순서대로 보여 주고, 항목마다 장소(0~1개)와 글을 붙임
  * - 사진: 장소 + 한마디(본문 나누기를 켰을 때만, 비어도 됨)
  * - 텍스트: 사진 자리에 보이는 글(필수) + 장소. 본문 나누기와 상관없이 씀
  * - 같은 장소 · 한마디를 반복해 쓰는 불편은 [이전 장소] 드롭다운(이 게시물의 다른 항목 장소만) · [이전 한마디 가져오기](글자만 복사)로 해결
+ * - 본문 · 공개 범위는 children, 게시 버튼 줄은 footer로 받아 한 화면에 보여 줌 (#650)
  */
 export function ItemsStep({
   items,
@@ -45,8 +50,10 @@ export function ItemsStep({
   onRemove,
   onAddNote,
   onAddPhotos,
+  onApplyPlaceToEmpty,
   onBack,
-  onNext,
+  children,
+  footer,
 }: {
   items: DraftItem[];
   /** 본문 나누기: 켜면 사진마다 한마디를 씀 */
@@ -61,11 +68,18 @@ export function ItemsStep({
   onRemove: (key: string) => void;
   onAddNote: () => void;
   onAddPhotos: () => void;
+  /** 장소가 없는 사진에만 같은 장소를 붙임 (#651) */
+  onApplyPlaceToEmpty: (place: Place) => void;
   onBack: () => void;
-  onNext: () => void;
+  /** 항목 아래에 붙는 영역 (게시물 본문, 공개 범위) */
+  children?: ReactNode;
+  /** 화면 아래 고정 영역 (게시 버튼 줄) */
+  footer?: ReactNode;
 }) {
-  // 장소를 고르는 항목 key (시트가 열린 동안)
+  // 장소를 고르는 항목 key (시트가 열린 동안). PICK_FOR_EMPTY면 장소 없는 사진 전체에 붙일 장소를 고르는 중 (#651)
   const [picking, setPicking] = useState<string | null>(null);
+  const pickingForEmpty = picking === PICK_FOR_EMPTY;
+  const emptyPhotos = photosWithoutPlace(items);
   // 써 둔 한마디가 있는데 [사진마다 한마디 쓰기]를 끄려 하면 먼저 물어봄 (말없이 숨기지 않게)
   const [confirmOff, setConfirmOff] = useState(false);
   const toggleSplit = (on: boolean) => {
@@ -73,11 +87,17 @@ export function ItemsStep({
     else onSplit(on);
   };
   const photoCount = countOf(items, "photo");
+  const emptyPlaceHint =
+    photoCount === 0
+      ? "사진이 있어야 쓸 수 있어요."
+      : emptyPhotos === 0
+        ? "모든 사진에 이미 장소가 있어요."
+        : `장소가 없는 사진 ${emptyPhotos}장에 같은 장소를 붙여요. 이미 있는 장소는 그대로예요.`;
   const noteCount = countOf(items, "note");
 
   return (
     <Screen>
-      <TopBar title="사진 · 장소 정리" onBack={onBack} />
+      <TopBar title="게시물 작성" onBack={onBack} />
       <div className="px-5 pt-1">
         <label data-guide="item-caption" className="flex cursor-pointer items-start gap-2.5 rounded-card bg-soft px-4 py-3">
           <input
@@ -95,6 +115,28 @@ export function ItemsStep({
                 ? "사진마다 한마디를 따로 쓸 수 있어요. 비워 둬도 돼요."
                 : "지금은 게시물 본문 하나만 써요."}
             </span>
+          </span>
+        </label>
+      </div>
+
+      <div className="px-5 pt-2">
+        <label
+          data-guide="place-for-empty"
+          className={cn(
+            "flex items-start gap-2.5 rounded-card bg-soft px-4 py-3",
+            emptyPhotos === 0 ? "opacity-60" : "cursor-pointer",
+          )}
+        >
+          <input
+            type="checkbox"
+            checked={pickingForEmpty}
+            disabled={emptyPhotos === 0}
+            onChange={(e) => e.target.checked && setPicking(PICK_FOR_EMPTY)}
+            className="mt-0.5 size-4 accent-primary-deep"
+          />
+          <span>
+            <span className="block text-[14px] font-bold">장소 없는 사진에 같은 장소 붙이기</span>
+            <span className="block text-[12px] text-ink-sub">{emptyPlaceHint}</span>
           </span>
         </label>
       </div>
@@ -306,11 +348,8 @@ export function ItemsStep({
         </p>
       </div>
 
-      <BottomCta>
-        <Button block onClick={onNext}>
-          다음 · 게시물 본문
-        </Button>
-      </BottomCta>
+      {children}
+      {footer}
 
       <BottomSheet
         open={confirmOff}
@@ -340,13 +379,16 @@ export function ItemsStep({
       <PlacePickerSheet
         open={picking !== null}
         title={
-          picking
-            ? `${items.findIndex((i) => i.key === picking) + 1}번째 항목 장소`
-            : "장소"
+          pickingForEmpty
+            ? `장소 없는 사진 ${emptyPhotos}장에 붙일 장소`
+            : picking
+              ? `${items.findIndex((i) => i.key === picking) + 1}번째 항목 장소`
+              : "장소"
         }
         recent={picking ? recent(picking) : []}
         onSelect={(place) => {
-          if (picking) onChange(picking, { place });
+          if (pickingForEmpty) onApplyPlaceToEmpty(place);
+          else if (picking) onChange(picking, { place });
           setPicking(null);
         }}
         onClose={() => setPicking(null)}

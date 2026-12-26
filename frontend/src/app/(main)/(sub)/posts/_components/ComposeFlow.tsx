@@ -13,6 +13,7 @@ import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button } from "@/shared/ui/Button";
 import { useToast } from "@/shared/ui/Toast";
 import {
+  applyPlaceToEmptyPhotos,
   fromPost,
   hasDraftChanges,
   moveItem,
@@ -32,10 +33,11 @@ import { publishError, shouldReuploadAfter } from "../_lib/publishError";
 import { uploadPhotosInOrder } from "../_lib/uploadPhotos";
 import { DoneStep } from "./DoneStep";
 import { ItemsStep } from "./ItemsStep";
+import { PublishBar } from "./PublishBar";
 import { SelectStep } from "./SelectStep";
-import { WriteStep } from "./WriteStep";
+import { WriteFields } from "./WriteFields";
 
-type Step = "select" | "items" | "write" | "done";
+type Step = "select" | "items" | "done";
 
 /** 사진 한 장: 1:1로 자른 사진(사진 선택에서 자름) → EXIF 제거 · 압축(prepareImage) → 업로드 · 확인 → mediaId */
 async function uploadDraftPhoto(photo: DraftPhoto): Promise<number> {
@@ -44,7 +46,7 @@ async function uploadDraftPhoto(photo: DraftPhoto): Promise<number> {
 }
 
 /**
- * 게시물 작성 (#308): 사진 선택 → 항목 정리(사진마다 장소 · 한마디, 텍스트) → 게시물 본문 · 공개 범위 → 게시 완료
+ * 게시물 작성 (#308): 사진 선택 → 항목 정리 + 게시물 본문 · 공개 범위(한 화면, #650) → 게시 완료
  * 게시물은 사진 · 텍스트 항목을 순서대로 나열하고, 장소는 항목마다 붙이는 속성 (장소로 묶지 않음)
  *
  * editing이 있으면 수정 (#327): 원래 내용으로 채운 항목 정리부터 시작하고, 원래 사진은 다시 올리지 않고 사진 id로 보냄
@@ -76,6 +78,8 @@ function ComposeFlowBody({ editing }: { editing?: Post }) {
   // 본문 나누기: 켜면 사진마다 한마디 (게시물 본문은 선택)
   const [split, setSplit] = useState(initial?.split ?? false);
   const [content, setContent] = useState(initial?.content ?? "");
+  // 본문을 한 번 건드린 뒤에만 안내를 보여 줌 (처음부터 빨간 글씨가 뜨지 않게)
+  const [bodyTouched, setBodyTouched] = useState(false);
   // 새 게시물은 고르기 전까지 설정의 기본 공개 범위(#482)를 따르고, 수정은 원래 값으로 시작
   const defaults = useDefaultVisibility();
   const [chosenVisibility, setVisibility] = useState<Visibility | null>(initial?.visibility ?? null);
@@ -219,6 +223,14 @@ function ComposeFlowBody({ editing }: { editing?: Post }) {
               setSelectReturnsToItems(true);
               setStep("select");
             }}
+            onApplyPlaceToEmpty={(place) => {
+              // 장소 없는 사진에만 붙임 (이미 장소가 있는 사진은 덮어쓰지 않음) (#651)
+              const r = applyPlaceToEmptyPhotos(items, place);
+              setItems(r.items);
+              toast({
+                message: `${place.name} 장소를 사진 ${r.applied}장에 붙였어요${r.kept > 0 ? ` (이미 장소가 있는 ${r.kept}장은 그대로)` : ""}`,
+              });
+            }}
             onBack={() => {
               // 수정은 항목 정리부터 시작하므로 뒤로가기 = 게시물로 돌아감
               if (editing) {
@@ -228,36 +240,41 @@ function ComposeFlowBody({ editing }: { editing?: Post }) {
               setSelectReturnsToItems(false);
               setStep("select");
             }}
-            onNext={() => setStep("write")}
-          />
-        );
-      case "write":
-        return (
-          <WriteStep
-            items={items}
-            split={split}
-            preview={toPreviewPost(
-              { items, content, split, visibility },
-              {
-                id: me?.id ?? "me",
-                username: me?.username ?? "",
-                nickname: me?.nickname ?? "",
-                profileImageUrl: me?.profileImageUrl ?? null,
-                region: me?.region ?? "",
-              },
-            )}
-            content={content}
-            onContent={setContent}
-            visibility={visibility}
-            visibilityHint={defaultsFailed ? "기본 공개 범위를 불러오지 못해 비공개로 시작했어요" : undefined}
-            onVisibility={setVisibility}
-            onBack={() => setStep("items")}
-            onPublish={publish}
-            submitLabel={editing ? "수정 완료" : "게시하기"}
-            publishing={uploading || save.isPending || visibilityLoading}
-            progress={progress}
-            error={uploadError ?? publishError(save.error)}
-          />
+            footer={
+              <PublishBar
+                preview={toPreviewPost(
+                  { items, content, split, visibility },
+                  {
+                    id: me?.id ?? "me",
+                    username: me?.username ?? "",
+                    nickname: me?.nickname ?? "",
+                    profileImageUrl: me?.profileImageUrl ?? null,
+                    region: me?.region ?? "",
+                  },
+                )}
+                invalid={draftError(content, split, items)}
+                showInvalid={bodyTouched}
+                onPublish={publish}
+                submitLabel={editing ? "수정 완료" : "게시하기"}
+                publishing={uploading || save.isPending || visibilityLoading}
+                progress={progress}
+                error={uploadError ?? publishError(save.error)}
+              />
+            }
+          >
+            <WriteFields
+              split={split}
+              content={content}
+              onContent={setContent}
+              touched={bodyTouched}
+              onTouch={() => setBodyTouched(true)}
+              visibility={visibility}
+              visibilityHint={defaultsFailed ? "기본 공개 범위를 불러오지 못해 비공개로 시작했어요" : undefined}
+              onVisibility={setVisibility}
+              progress={progress}
+              error={uploadError ?? publishError(save.error)}
+            />
+          </ItemsStep>
         );
       case "done":
         return created ? <DoneStep post={created} /> : null;
