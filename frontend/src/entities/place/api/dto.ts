@@ -33,6 +33,11 @@ export interface PublicMapPlaceDto extends Pick<PlaceDto, "id" | "name" | "addre
   sourceType: string;
 }
 
+/** GET /places/representatives (common 5.32). 모두 SYSTEM 장소라 sourceType이 없습니다 */
+export interface RepresentativePlacesDto {
+  cells: { places: (Omit<PublicMapPlaceDto, "sourceType"> & { tier: number })[] }[];
+}
+
 export interface SavedPlaceDto {
   id: string;
   place: PlaceDto;

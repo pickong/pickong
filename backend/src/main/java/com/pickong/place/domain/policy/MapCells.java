@@ -42,4 +42,16 @@ public record MapCells(double cellSize, long minX, long maxX, long minY, long ma
     public double north() {
         return MapGridPolicy.latitude((maxY + 1) * cellSize) + MARGIN;
     }
+
+    /**
+     * 세로 칸 경계의 위도. 남쪽부터 minY번 칸의 아래, …, maxY번 칸의 위까지 (칸 수 + 1)개입니다.
+     * 장소마다 투영을 계산하지 않고 이 값과 비교해 칸 번호를 구할 때 씁니다.
+     */
+    public double[] rowEdgeLatitudes() {
+        double[] edges = new double[Math.toIntExact(maxY - minY + 2)];
+        for (int i = 0; i < edges.length; i++) {
+            edges[i] = MapGridPolicy.latitude((minY + i) * cellSize);
+        }
+        return edges;
+    }
 }

@@ -28,7 +28,7 @@ import { PLACE_CATEGORIES } from "../lib/placeCategories.ts";
 import { currentUserId, requireUser } from "./auth.ts";
 import { canSubmitPlace, latestSubmission } from "./placeSubmissions.ts";
 import { deleteSavedPlaceMedia, ensureSavedPlacePhoto } from "./media.ts";
-import { clusterPlaces, inBounds, listPlaces, MAX_ZOOM, MIN_ZOOM } from "../lib/placeMap.ts";
+import { clusterPlaces, inBounds, listPlaces, MAX_ZOOM, MIN_ZOOM, representativeCells } from "../lib/placeMap.ts";
 import { isSingleInitialConsonant, PLACE_SEARCH_LIMIT, searchPlaces } from "../lib/placeSearch.ts";
 import { rejectCollectionPurchase } from "../lib/collectionPurchase.ts";
 import { HttpError, notFound, RawResponse, type Route } from "../router.ts";
@@ -229,6 +229,32 @@ export const placeRoutes: Route[] = [
       if (query.get("cluster") === "false") return { places: listPlaces(matching.filter((p) => inBounds(p, bounds))).map(placeDto), clusters: [] };
       const { places, clusters } = clusterPlaces(matching, bounds, zoom);
       return { places: places.map(placeDto), clusters };
+    },
+  },
+  {
+    /**
+     * 지도 대표 장소 (common 5.32): 격자 칸마다 SYSTEM 장소 후보. bbox · zoom(11~21 정수)은 필수, category는 선택.
+     * 로그인한 회원이 저장한 장소는 뺍니다. /places/:id보다 먼저 등록해야 합니다.
+     */
+    method: "GET",
+    path: "/api/v1/places/representatives",
+    handler: (ctx) => {
+      const { query } = ctx;
+      const [west, south, east, north] = (query.get("bbox") ?? "").split(",").map(Number);
+      const zoom = Number(query.get("zoom") ?? NaN);
+      if (![west, south, east, north].every(Number.isFinite) || south > north || west > east
+        || !(Number.isInteger(zoom) && zoom >= MIN_ZOOM && zoom <= MAX_ZOOM)) {
+        throw new HttpError(400, "INVALID_INPUT", "지도 범위와 줌을 확인해 주세요.");
+      }
+      const category = query.get("category");
+      const mine = new Set(mySaved(currentUserId(ctx) ?? ME_ID).map((s) => s.placeId));
+      const places = db.places
+        .filter((p) => p.visibility === "PUBLIC" && !p.isCustom && !mine.has(p.id) && (!category || p.category === category));
+      return {
+        cells: representativeCells(places, { west, south, east, north }, zoom).map((cell) => ({
+          places: cell.map(({ id, name, address, lat, lng, category, tier }) => ({ id, name, address, lat, lng, category, tier })),
+        })),
+      };
     },
   },
   {

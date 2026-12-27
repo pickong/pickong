@@ -30,4 +30,17 @@ class MapCellsTest {
         assertThat(MapCells.covering(127.0230, 37.4930, 127.0330, 37.5040, 0x1p-9))
                 .isEqualTo(MapCells.covering(127.0231, 37.4932, 127.0331, 37.5042, 0x1p-9));
     }
+
+    @Test
+    @DisplayName("세로 칸 경계 위도로 구한 칸 번호가 투영으로 구한 번호와 같다")
+    void rowEdges() {
+        MapCells cells = MapCells.covering(127.022, 37.492, 127.033, 37.504, 0x1p-9);
+        double[] edges = cells.rowEdgeLatitudes();
+
+        assertThat(edges).hasSize((int) (cells.maxY() - cells.minY() + 2)).isSorted();
+        for (int row = 0; row < edges.length - 1; row++) {
+            double middle = (edges[row] + edges[row + 1]) / 2;
+            assertThat((long) Math.floor(MapGridPolicy.mercatorLatitude(middle) / 0x1p-9)).isEqualTo(cells.minY() + row);
+        }
+    }
 }

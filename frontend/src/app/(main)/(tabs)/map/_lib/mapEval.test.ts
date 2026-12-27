@@ -1,25 +1,30 @@
 import { createHmac } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, it, vi } from "vitest";
-import { formatClusterCount, placeApi, quantizePlaceBounds, savedPlaceApi, type PlaceCluster, type PlacesInBounds, type SavedPlace } from "@/entities/place";
+import { formatClusterCount, placeApi, quantizePlaceBounds, savedPlaceApi, type MapPlace, type PlaceCluster, type SavedPlace } from "@/entities/place";
 import { postApi } from "@/entities/post";
-import type { LatLng, LatLngBounds } from "@/shared/lib/geo";
+import { inBounds, type LatLng, type LatLngBounds } from "@/shared/lib/geo";
 import { mapGridZoom, type MapMarker } from "@/shared/map";
 import { toClusterMarker } from "../../../_lib/clusterMarker";
 import { toBuildingMarker } from "./buildingMarker";
 import { groupComplexBuildings } from "./complexBuildings";
 import { nearbyToShow, systemPlaceView } from "./nearbyToShow";
+import { pickRepresentatives } from "./representatives";
 import { layoutSavedPins, mapGridCellSize, mercatorLatitude, toSavedClusterMarker } from "./savedPinClusters";
 
 /**
  * 지도 조회 · 묶음 측정 (오프라인 재현). 실제 백엔드에 화면이 보내는 것과 같은 요청을 보내고, 화면이 쓰는 함수로 마커를 계산합니다.
+ * 줌 12~16을 예전 숫자 묶음(cluster)과 지금의 대표 장소(representative)로 각각 그려, 저장 · 게시물 마커까지 같은 조건에서 비교합니다.
  * 브라우저 · 네이버 지도는 쓰지 않으므로 좌표 → 화면 위치는 512px 타일 식으로 계산한 값입니다.
  * 평소에는 건너뛰고 MAP_EVAL_URL이 있을 때만 실행합니다. 실행 방법은 backend/scripts/map-eval/README.md
  */
 const BASE_URL = process.env.MAP_EVAL_URL;
 const SECRET = process.env.MAP_EVAL_JWT_SECRET ?? "";
 const OUT_DIR = process.env.MAP_EVAL_OUT ?? "";
+/** 표시율(장소가 있는 칸 중 마커가 보이는 칸)을 재려면 필요한 장소 목록. dump.sql의 결과 */
+const DUMP = process.env.MAP_EVAL_DUMP;
 const REPEATS = Number(process.env.MAP_EVAL_REPEATS ?? 20);
 
 /** backend/scripts/map-eval/seed.sql의 회원 */
@@ -101,6 +106,8 @@ interface RequestLog {
   url: string;
   ms: number;
   bytes: number;
+  /** 운영 nginx처럼 gzip으로 보낼 때의 크기(어림) */
+  gzip: number;
 }
 
 const requests: RequestLog[] = [];
@@ -112,7 +119,8 @@ async function evalFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   const started = performance.now();
   const response = await originalFetch(BASE_URL + String(input), { ...init, headers: { Cookie: `pickong_at=${accessToken(userId)}` } });
   const body = await response.arrayBuffer();
-  requests.push({ url: String(input), ms: performance.now() - started, bytes: body.byteLength });
+  const ms = performance.now() - started;
+  requests.push({ url: String(input), ms, bytes: body.byteLength, gzip: gzipSync(Buffer.from(body)).length });
   return new Response(body, { status: response.status, headers: response.headers });
 }
 
@@ -123,14 +131,31 @@ const as = async <T>(id: number, task: () => Promise<T>): Promise<T> => {
   });
 };
 
-/** 화면(MyMapView)이 SYSTEM 층에 보내는 요청. 요청 방식이 바뀌면 여기도 같이 바꿉니다. */
-async function fetchSystem(view: View): Promise<PlacesInBounds> {
+type Mode = "cluster" | "representative";
+const MODES: Mode[] = ["cluster", "representative"];
+
+/** 지도에 그릴 SYSTEM 장소와 묶음 */
+interface SystemLayer {
+  places: MapPlace[];
+  clusters: PlaceCluster[];
+}
+
+const NOTHING_SHOWN: ReadonlySet<string> = new Set();
+
+/**
+ * 화면(MyMapView)이 SYSTEM 층에 보내는 요청과 고르는 규칙. 화면이 바뀌면 여기도 같이 바꿉니다.
+ * cluster는 숫자 묶음을 쓰던 때의 요청입니다. excluded는 저장 · 게시물 핀으로 그리는 장소, shown은 바로 앞 화면에서 그리던 장소입니다.
+ */
+async function fetchSystem(view: View, mode: Mode, excluded: ReadonlySet<string> = NOTHING_SHOWN, shown = NOTHING_SHOWN): Promise<SystemLayer> {
   const area = quantizePlaceBounds(boundsOf(view));
-  const mode = systemPlaceView(view.zoom);
-  if (mode === "hidden") return { places: [], clusters: [] };
+  const level = systemPlaceView(view.zoom);
+  if (level === "hidden") return { places: [], clusters: [] };
   const filter = { category: null, system: true, excludeSaved: true };
-  if (mode === "all") return { places: await placeApi.listInBounds(area, filter), clusters: [] };
-  return placeApi.inBounds(area, { ...filter, zoom: mapGridZoom(view.zoom) });
+  if (level === "all") return { places: await placeApi.listInBounds(area, filter), clusters: [] };
+  const zoom = mapGridZoom(view.zoom);
+  if (mode === "cluster") return placeApi.inBounds(area, { ...filter, zoom });
+  const cells = await placeApi.representatives(area, { category: null, zoom });
+  return { places: pickRepresentatives(cells, { bounds: boundsOf(view), usable: (p) => !excluded.has(p.id), shown }), clusters: [] };
 }
 
 /** 이 화면에서 SYSTEM 묶음 한 칸의 크기(도) */
@@ -154,35 +179,39 @@ const diameterOf = (m: MapMarker) =>
 interface Drawn {
   view: View;
   markers: MapMarker[];
-  system: PlacesInBounds;
+  system: SystemLayer;
   duplicates: number;
+  /** 복합 건물 핀 안에 든 장소 id */
+  inBuildings: ReadonlySet<string>;
 }
 
-async function draw(view: View, saved: SavedPlace[]): Promise<Drawn> {
+async function draw(view: View, saved: SavedPlace[], mode: Mode, before?: Drawn): Promise<Drawn> {
   const bounds = boundsOf(view);
-  const [system, feed] = await Promise.all([
-    fetchSystem(view),
-    postApi.feedPlacesInBounds(quantizePlaceBounds(bounds), null),
-  ]);
-  const nearby = nearbyToShow({ places: feed.map((f) => f.place), clusters: [] }, system.places, {
+  const feed = await postApi.feedPlacesInBounds(quantizePlaceBounds(bounds), null);
+  const excluded = new Set([...saved.map((s) => s.place.id), ...feed.map((f) => f.place.id)]);
+  const system = await fetchSystem(view, mode, excluded, new Set(before?.system.places.map((p) => p.id)));
+  const nearby = nearbyToShow(feed.map((f) => f.place), system.places, {
     mineOnly: false,
     savedPlaceIds: new Set(saved.map((s) => s.place.id)),
     category: "ALL",
     picked: null,
     focus: null,
-    systemClusters: system.clusters,
   });
-  const complex = groupComplexBuildings(nearby.places);
+  const complex = groupComplexBuildings(
+    nearby.places,
+    mode === "representative" && systemPlaceView(view.zoom) === "representative" ? nearby.systemIds : undefined,
+  );
   const layout = layoutSavedPins(saved, bounds, view.zoom);
   const color = { colorToken: "--color-primary", textColorToken: "--color-on-primary" };
   const markers: MapMarker[] = [
-    ...nearby.clusters.map(toClusterMarker),
+    ...system.clusters.map(toClusterMarker),
     ...complex.singles.map((p): MapMarker => ({ id: `poi:${p.id}`, position: p.location, title: p.name, tone: "place" })),
     ...complex.buildings.map(toBuildingMarker),
     ...layout.clusters.map((c) => toSavedClusterMarker(c, color)),
     ...layout.singles.map((s): MapMarker => ({ id: s.id, position: s.place.location, title: s.place.name, tone: "primary" })),
   ];
-  return { view, markers, system, duplicates: nearby.places.length - new Set(nearby.places.map((p) => p.id)).size };
+  return { view, markers, system, duplicates: nearby.places.length - new Set(nearby.places.map((p) => p.id)).size,
+    inBuildings: new Set(complex.buildings.flatMap((b) => b.places.map((p) => p.id))) };
 }
 
 /** 다른 마커와 원이 겹치는 마커 비율 (화면 안 마커끼리) */
@@ -218,7 +247,7 @@ function reusedRatio(before: Drawn, after: Drawn): number | null {
 }
 
 /** 칸마다 SYSTEM 장소 수 */
-function countsByCell({ places, clusters }: PlacesInBounds, cell: number): Map<string, number> {
+function countsByCell({ places, clusters }: SystemLayer, cell: number): Map<string, number> {
   const counts = new Map<string, number>();
   const add = (p: LatLng, n: number) => counts.set(cellKey(p, cell), (counts.get(cellKey(p, cell)) ?? 0) + n);
   for (const p of places) add(p.location, 1);
@@ -229,11 +258,35 @@ function countsByCell({ places, clusters }: PlacesInBounds, cell: number): Map<s
 /** 두 화면에 모두 나온 칸 중 장소 수가 다른 칸. 칸 크기가 다르면 비교할 수 없어 null */
 function changedCells(before: Drawn, after: Drawn): { compared: number; changed: number } | null {
   const cell = systemCell(before.view);
-  if (cell !== systemCell(after.view) || systemPlaceView(before.view.zoom) !== "cluster") return null;
+  if (cell !== systemCell(after.view) || systemPlaceView(before.view.zoom) !== "representative") return null;
   const a = countsByCell(before.system, cell);
   const b = countsByCell(after.system, cell);
   const shared = [...a.keys()].filter((key) => b.has(key));
   return { compared: shared.length, changed: shared.filter((key) => a.get(key) !== b.get(key)).length };
+}
+
+/** 화면 안에 장소(내 저장 제외)가 있는 칸 중 마커가 하나라도 보이는 칸. edge는 화면에 일부만 걸친 칸 */
+function coverage({ view, markers }: Drawn, spots: readonly LatLng[]) {
+  const bounds = boundsOf(view);
+  const cell = systemCell(view);
+  const withPlaces = new Set(spots.filter((p) => inBounds(p, bounds)).map((p) => cellKey(p, cell)));
+  const marked = new Set(markers.filter((m) => isOnScreen(m.position, view)).map((m) => cellKey(m.position, cell)));
+  const isEdge = (key: string) => {
+    const [x, y] = key.split(":").map(Number);
+    return x * cell < bounds.west || (x + 1) * cell > bounds.east || y * cell < mercatorLatitude(bounds.south) || (y + 1) * cell > mercatorLatitude(bounds.north);
+  };
+  const cells = [...withPlaces];
+  const edge = cells.filter(isEdge);
+  return { cells: cells.length, empty: cells.filter((k) => !marked.has(k)).length, edgeCells: edge.length, edgeEmpty: edge.filter((k) => !marked.has(k)).length };
+}
+
+/** 확대해도 화면 안인 SYSTEM 장소가 확대 뒤에 어떻게 되는지: 그대로 보임 · 복합 건물 핀에 들어감 · 지도에서 없어짐 */
+function afterZoomIn(before: Drawn, after: Drawn) {
+  const ids = before.system.places.filter((p) => isOnScreen(p.location, before.view) && isOnScreen(p.location, after.view)).map((p) => p.id);
+  const now = new Set(after.system.places.map((p) => p.id));
+  const inBuilding = ids.filter((id) => after.inBuildings.has(id)).length;
+  const gone = ids.filter((id) => !now.has(id)).length;
+  return { zoomInPlaces: ids.length, zoomInBuilding: inBuilding, zoomInGone: gone };
 }
 
 const clusterOnScreen = (c: PlaceCluster, view: View) => isOnScreen(c.location, view);
@@ -242,7 +295,7 @@ const overlapsScreen = (c: PlaceCluster, view: View) => {
   return c.bounds.west <= b.east && c.bounds.east >= b.west && c.bounds.south <= b.north && c.bounds.north >= b.south;
 };
 
-interface ViewRow {
+interface ViewRow extends ReturnType<typeof coverage>, ReturnType<typeof afterZoomIn> {
   region: string;
   width: number;
   height: number;
@@ -269,6 +322,7 @@ interface ViewRow {
 }
 
 interface RequestRow {
+  mode: Mode;
   region: string;
   zoom: number;
   n: number;
@@ -276,6 +330,7 @@ interface RequestRow {
   p95: number | null;
   max: number | null;
   bytes: number;
+  gzip: number;
   url: string;
   ms: number[];
 }
@@ -302,18 +357,21 @@ describe.skipIf(!BASE_URL)("지도 조회 측정", () => {
 
   const write = (name: string, value: unknown) => writeFileSync(join(OUT_DIR, name), JSON.stringify(value, null, 1) + "\n");
 
-  it("화면별 마커와 묶음", { timeout: 600_000 }, async () => {
+  it.each(MODES)("화면별 마커와 묶음 (%s)", { timeout: 600_000 }, async (mode) => {
+    const spots: LatLng[] = DUMP
+      ? readFileSync(DUMP, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((p) => !p.saved).map(({ lat, lng }) => ({ lat, lng }))
+      : [];
     const saved = await savedPlaceApi.list();
     const rows: ViewRow[] = [];
     for (const region of REGIONS) {
       for (const screen of SCREENS) {
         for (const zoom of ZOOMS) {
           const view: View = { center: region.center, zoom, ...screen };
-          const now = await draw(view, saved);
-          const plain = await as(PLAIN, () => fetchSystem(view));
-          const right = await draw(panned(view, screen.width / 4, 0), saved);
-          const down = await draw(panned(view, 0, screen.height / 4), saved);
-          const deeper = await draw({ ...view, zoom: zoom + 1 }, saved);
+          const now = await draw(view, saved, mode);
+          const plain = await as(PLAIN, () => fetchSystem(view, mode));
+          const right = await draw(panned(view, screen.width / 4, 0), saved, mode, now);
+          const down = await draw(panned(view, 0, screen.height / 4), saved, mode, now);
+          const deeper = await draw({ ...view, zoom: zoom + 1 }, saved, mode, now);
 
           // 저장 장소가 SYSTEM 숫자에 또 세어진 수: 묶음 칸마다 (칸 안 저장 장소) - (저장이 없는 회원의 수 - 내 수)
           const cell = systemCell(view);
@@ -333,6 +391,8 @@ describe.skipIf(!BASE_URL)("지도 조회 측정", () => {
           const moves = [changedCells(now, right), changedCells(now, down)].filter((m) => m !== null);
           rows.push({
             region: region.name, ...screen, zoom,
+            ...coverage(now, spots),
+            ...afterZoomIn(now, deeper),
             markers: now.markers.filter((m) => isOnScreen(m.position, view)).length,
             markersDrawn: now.markers.length,
             systemClusters: now.system.clusters.length,
@@ -346,7 +406,7 @@ describe.skipIf(!BASE_URL)("지도 조회 측정", () => {
             cellPixels: round(cell / degreesPerPixel(zoom), 1),
             panComparedCells: sum(moves.map((m) => m.compared)),
             panChangedCells: sum(moves.map((m) => m.changed)),
-            panCellSizeChanged: systemPlaceView(zoom) === "cluster" ? 2 - moves.length : 0,
+            panCellSizeChanged: systemPlaceView(zoom) === "representative" ? 2 - moves.length : 0,
             clustersOffScreen: now.system.clusters.filter((c) => !clusterOnScreen(c, view)).length,
             clustersOffScreenWithPlacesOnScreen: now.system.clusters.filter((c) => !clusterOnScreen(c, view) && overlapsScreen(c, view)).length,
             largestCount: formatClusterCount(Math.max(0, ...now.system.clusters.map((c) => c.count))),
@@ -354,7 +414,7 @@ describe.skipIf(!BASE_URL)("지도 조회 측정", () => {
         }
       }
     }
-    write("views.json", rows);
+    write(`views-${mode}.json`, rows);
 
     const summary = ZOOMS.map((zoom) => {
       const of = rows.filter((r) => r.zoom === zoom);
@@ -365,10 +425,15 @@ describe.skipIf(!BASE_URL)("지도 조회 측정", () => {
         views: of.length,
         markers: round(mean(of.map((r) => r.markers)), 1),
         markersDrawn: round(mean(of.map((r) => r.markersDrawn)), 1),
+        coverage: round(1 - sum(of.map((r) => r.empty)) / sum(of.map((r) => r.cells))),
+        edgeEmpty: round(sum(of.map((r) => r.edgeEmpty)) / sum(of.map((r) => r.edgeCells))),
         overlap: round(mean(of.map((r) => r.overlap ?? 0))),
         keptOnPan: round(mean(present(of.map((r) => r.keptOnPan)))),
         reusedOnPan: round(mean(present(of.map((r) => r.reusedOnPan)))),
         keptOnZoomIn: round(mean(present(of.map((r) => r.keptOnZoomIn)))),
+        zoomInPlaces: sum(of.map((r) => r.zoomInPlaces)),
+        zoomInBuilding: sum(of.map((r) => r.zoomInBuilding)),
+        zoomInGone: sum(of.map((r) => r.zoomInGone)),
         duplicatePlaces: sum(of.map((r) => r.duplicatePlaces)),
         savedCountedAgain: zoom < 17 ? sum(of.map((r) => r.savedCountedAgain)) : 0,
         panComparedCells: compared,
@@ -377,7 +442,7 @@ describe.skipIf(!BASE_URL)("지도 조회 측정", () => {
         clustersOffScreenWithPlacesOnScreen: sum(of.map((r) => r.clustersOffScreenWithPlacesOnScreen)),
       };
     });
-    write("views-summary.json", summary);
+    write(`views-summary-${mode}.json`, summary);
     console.table(summary);
   });
 
@@ -396,32 +461,36 @@ describe.skipIf(!BASE_URL)("지도 조회 측정", () => {
     console.table(rows.map((r) => ({ ...r, sizes: JSON.stringify(r.sizes) })));
   });
 
-  it("응답 시간과 크기", { timeout: 600_000 }, async () => {
+  it("응답 시간과 크기 (두 방식을 번갈아 요청)", { timeout: 3_600_000 }, async () => {
     const rows: RequestRow[] = [];
     for (const region of REGIONS) {
       for (const zoom of ZOOMS) {
         const view: View = { center: region.center, zoom, ...SCREENS[0] };
-        for (let i = 0; i < 3; i++) await fetchSystem(view);
+        for (let i = 0; i < 3; i++) for (const mode of MODES) await fetchSystem(view, mode);
         requests.length = 0;
-        for (let i = 0; i < REPEATS; i++) await fetchSystem(view);
-        const ms = requests.map((r) => r.ms);
-        rows.push({
-          region: region.name, zoom, n: ms.length,
-          p50: round(percentile(ms, 50), 1), p95: round(percentile(ms, 95), 1), max: round(Math.max(...ms), 1),
-          bytes: requests[0].bytes, url: requests[0].url, ms: ms.map((v) => Number(v.toFixed(2))),
+        for (let i = 0; i < REPEATS; i++) for (const mode of MODES) await fetchSystem(view, mode);
+        MODES.forEach((mode, offset) => {
+          const own = requests.filter((_, i) => i % MODES.length === offset);
+          const ms = own.map((r) => r.ms);
+          rows.push({
+            mode, region: region.name, zoom, n: ms.length,
+            p50: round(percentile(ms, 50), 1), p95: round(percentile(ms, 95), 1), max: round(Math.max(...ms), 1),
+            bytes: own[0].bytes, gzip: own[0].gzip, url: own[0].url, ms: ms.map((v) => Number(v.toFixed(2))),
+          });
         });
       }
     }
     write("requests.json", rows);
-    const summary = ZOOMS.map((zoom) => {
-      const of = rows.filter((r) => r.zoom === zoom);
+    const summary = MODES.flatMap((mode) => [...ZOOMS, "12~16" as const].map((zoom) => {
+      const of = rows.filter((r) => r.mode === mode && (zoom === "12~16" ? r.zoom < 17 : r.zoom === zoom));
       const all = of.flatMap((r) => r.ms);
       return {
-        zoom, n: all.length,
+        mode, zoom, n: all.length,
         p50: round(percentile(all, 50), 1), p95: round(percentile(all, 95), 1), p99: round(percentile(all, 99), 1),
         meanBytes: Math.round(mean(of.map((r) => r.bytes))!), maxBytes: Math.max(...of.map((r) => r.bytes)),
+        meanGzip: Math.round(mean(of.map((r) => r.gzip))!), maxGzip: Math.max(...of.map((r) => r.gzip)),
       };
-    });
+    }));
     write("requests-summary.json", summary);
     console.table(summary);
   });

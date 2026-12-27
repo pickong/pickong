@@ -115,6 +115,24 @@ export function clusterPlaces<T extends MapPoint>(all: T[], bounds: Bounds, zoom
   return { places, clusters };
 }
 
+/** 지도 대표 장소의 칸당 후보 수와 기본 등급 (백엔드 RepresentativeRanking과 같음) */
+const CANDIDATES_PER_CELL = 5;
+const DEFAULT_TIER = 1;
+
+/** 범위에 걸친 칸마다 id 순으로 후보를 고릅니다. 칸은 범위 밖 부분까지 봅니다. 장소가 없는 칸은 빠집니다. */
+export function representativeCells<T extends MapPoint & { id: string }>(all: T[], bounds: Bounds, zoom: number): (T & { tier: number })[][] {
+  const cell = gridCellSize(bounds, zoom);
+  const x = (lng: number) => Math.floor(lng / cell);
+  const y = (lat: number) => Math.floor(mercatorLatitude(lat) / cell);
+  const touching = all.filter((p) =>
+    x(p.lng) >= x(bounds.west) && x(p.lng) <= x(bounds.east) && y(p.lat) >= y(bounds.south) && y(p.lat) <= y(bounds.north));
+  return groupBy(touching, (p) => `${x(p.lng)},${y(p.lat)}`).map((group) =>
+    group
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .slice(0, CANDIDATES_PER_CELL)
+      .map((p) => ({ ...p, tier: DEFAULT_TIER })));
+}
+
 /** 묶지 않은 목록. 백엔드처럼 이름순으로 MAX_LIST곳까지 */
 export function listPlaces<T extends MapPoint & { id: string; name: string }>(points: T[]): T[] {
   return [...points]

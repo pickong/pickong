@@ -32,16 +32,19 @@ const coordKey = ({ lat, lng }: LatLng) => `${lat},${lng}`;
  * 주소가 같고 서로 10m 이내인 장소를 하나의 복합 건물로 묶습니다. 혼자 있는 장소는 singles에 그대로 둡니다.
  * <p>A–B, B–C가 각각 10m 이내면 A · B · C가 한 건물입니다. 주소가 없는 장소는 어느 건물인지 알 수 없어 묶지 않고,
  * 주소가 다르면 좌표가 같아도 묶지 않습니다.
+ *
+ * @param keepSingle 묶지 않고 그대로 둘 장소 id. 줌 12~16의 대표 장소처럼 칸마다 한 곳만 고른 장소는, 묶어서 세면
+ *   배지 숫자가 건물 전체의 장소 수로 잘못 읽히므로 묶지 않습니다
  */
 export function groupComplexBuildings(
   places: readonly MapPlace[],
-  maxMeters = SAME_BUILDING_METERS,
+  keepSingle?: ReadonlySet<string>,
 ): { singles: MapPlace[]; buildings: ComplexBuilding[] } {
   const byAddress = new Map<string, MapPlace[]>();
   const singles: MapPlace[] = [];
   for (const place of places) {
     const address = addressOf(place);
-    if (!address) {
+    if (!address || keepSingle?.has(place.id)) {
       singles.push(place);
       continue;
     }
@@ -52,7 +55,7 @@ export function groupComplexBuildings(
 
   const buildings: ComplexBuilding[] = [];
   for (const [address, list] of byAddress) {
-    for (const group of linkWithin(list, maxMeters)) {
+    for (const group of linkWithin(list, SAME_BUILDING_METERS)) {
       if (group.length === 1) {
         singles.push(group[0]);
         continue;
