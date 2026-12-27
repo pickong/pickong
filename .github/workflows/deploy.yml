@@ -28,8 +28,8 @@ permissions:
   packages: write
 
 env:
-  IMAGE_PREFIX: ghcr.io/likelion-backendschool-9th/pickong
-  IMAGE_SOURCE: https://github.com/likelion-backendschool-9th/pickong
+  IMAGE_PREFIX: ghcr.io/pickong/pickong
+  IMAGE_SOURCE: https://github.com/pickong/pickong
   DEPLOY_HOST: cloud.newlecture.com
   DEPLOY_USER: pickong
   # 서버 홈 기준 경로 (저장소 clone)

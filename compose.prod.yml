@@ -24,14 +24,14 @@ services:
         condition: service_healthy
 
   frontend:
-    image: "ghcr.io/likelion-backendschool-9th/pickong-frontend:${IMAGE_TAG:?Set IMAGE_TAG in the root .env (deploy/deploy.sh writes it)}"
+    image: "ghcr.io/pickong/pickong-frontend:${IMAGE_TAG:?Set IMAGE_TAG in the root .env (deploy/deploy.sh writes it)}"
     restart: unless-stopped
     networks:
       proxy_path:
         ipv4_address: 172.30.249.3
 
   backend:
-    image: "ghcr.io/likelion-backendschool-9th/pickong-backend:${IMAGE_TAG:?Set IMAGE_TAG in the root .env (deploy/deploy.sh writes it)}"
+    image: "ghcr.io/pickong/pickong-backend:${IMAGE_TAG:?Set IMAGE_TAG in the root .env (deploy/deploy.sh writes it)}"
     restart: unless-stopped
     # 비밀값(JWT_SECRET, 소셜 로그인 · 저장소 · 외부 API 키). 아래 environment가 이 파일보다 우선합니다.
     env_file:
