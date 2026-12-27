@@ -244,7 +244,8 @@ function ComposeFlowBody({ editing }: { editing?: Post }) {
                   },
                 )}
                 invalid={draftError(content, split, items)}
-                showInvalid={bodyTouched}
+                // 본문만 비어 있는 처음 상태는 숨기고, 항목 때문에 막힌 이유나 본문 나누기 안내는 바로 보여 줌
+                showInvalid={bodyTouched || split || draftError("-", split, items) !== null}
                 onPublish={publish}
                 submitLabel={editing ? "수정 완료" : "게시하기"}
                 publishing={uploading || save.isPending || visibilityLoading}
@@ -262,8 +263,6 @@ function ComposeFlowBody({ editing }: { editing?: Post }) {
               visibility={visibility}
               visibilityHint={defaultsFailed ? "기본 공개 범위를 불러오지 못해 비공개로 시작했어요" : undefined}
               onVisibility={setVisibility}
-              progress={progress}
-              error={uploadError ?? publishError(save.error)}
             />
           </ItemsStep>
         );

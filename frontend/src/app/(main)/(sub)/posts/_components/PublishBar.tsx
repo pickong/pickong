@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import type { Post } from "@/entities/post";
+import { errorMessage } from "@/shared/api/errors";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button } from "@/shared/ui/Button";
+import { Notice } from "@/shared/ui/display";
 import { BottomCta } from "@/shared/ui/layout";
 import { PostCard } from "@/widgets/post-card";
 
@@ -25,7 +27,7 @@ export function PublishBar({
   preview: Post;
   /** 게시할 수 없는 이유 (없으면 null) */
   invalid: string | null;
-  /** 버튼 위에 이유를 보여 줄지 (본문을 건드리기 전에는 숨김) */
+  /** 버튼 위에 이유를 보여 줄지 (본문만 비어 있는 처음 상태에서는 숨김) */
   showInvalid: boolean;
   onPublish: () => void;
   /** 게시 버튼 글자. 수정 화면은 "수정 완료" (#327) */
@@ -40,6 +42,17 @@ export function PublishBar({
   return (
     <>
       <BottomCta>
+        {/* 게시 실패 안내는 버튼 바로 위에 둠 (항목이 길어도 스크롤 없이 보임) */}
+        {!!error && (
+          <Notice tone="danger" className="mb-2">
+            {errorMessage(error)}
+            {/* 일부 사진만 올라갔으면 다시 누를 때 나머지만 올린다는 걸 알려 줌 */}
+            {progress &&
+              progress.done > 0 &&
+              progress.done < progress.total &&
+              ` (올린 사진 ${progress.done}장은 다시 올리지 않아요)`}
+          </Notice>
+        )}
         {invalid && showInvalid && (
           <p className="mb-2 text-center text-[12px] text-ink-faint">
             {invalid}

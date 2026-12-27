@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { errorMessage } from "@/shared/api/errors";
 import { visibilityLabel, type Visibility } from "@/shared/config/visibility";
-import { Notice } from "@/shared/ui/display";
 import { Field, SelectTrigger, Textarea } from "@/shared/ui/form";
 import { VisibilitySheet } from "@/shared/ui/VisibilitySheet";
 
@@ -21,8 +19,6 @@ export function WriteFields({
   visibility,
   visibilityHint,
   onVisibility,
-  progress,
-  error,
 }: {
   split: boolean;
   content: string;
@@ -34,9 +30,6 @@ export function WriteFields({
   /** 공개 범위 아래 안내 (기본 공개 범위를 불러오지 못했을 때) */
   visibilityHint?: string;
   onVisibility: (v: Visibility) => void;
-  /** 사진 업로드 진행 (올리는 중일 때만) */
-  progress: { done: number; total: number } | null;
-  error: unknown;
 }) {
   const [visibilityOpen, setVisibilityOpen] = useState(false);
 
@@ -77,16 +70,6 @@ export function WriteFields({
             />
           </div>
         </Field>
-        {!!error && (
-          <Notice tone="danger">
-            {errorMessage(error)}
-            {/* 일부 사진만 올라갔으면 다시 누를 때 나머지만 올린다는 걸 알려 줌 */}
-            {progress &&
-              progress.done > 0 &&
-              progress.done < progress.total &&
-              ` (올린 사진 ${progress.done}장은 다시 올리지 않아요)`}
-          </Notice>
-        )}
       </div>
       <VisibilitySheet
         open={visibilityOpen}
