@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Place, PlaceCluster, PlacesInBounds } from "@/entities/place";
+import { groupComplexBuildings } from "./complexBuildings";
 import { nearbyToShow, showsSystemPlaces, SYSTEM_PLACE_MIN_ZOOM, type NearbyOptions } from "./nearbyToShow";
 
 const place = (id: string, category = "CAFE"): Place => ({ id, name: id, category }) as unknown as Place;
@@ -71,6 +72,32 @@ describe("nearbyToShow", () => {
     expect(kept.systemIds.has("s1")).toBe(true);
     const plain = nearbyToShow(nearby, [], options({ picked: { place: place("p"), system: false } }));
     expect(plain.systemIds.has("p")).toBe(false);
+  });
+
+  it("게시물에 올라간 SYSTEM 장소는 게시물 장소로 한 번만 보여 준다", () => {
+    const result = nearbyToShow(nearby, [place("a"), place("s1")], options());
+    expect(ids(result)).toEqual(["a", "b", "s1"]);
+    expect([...result.systemIds]).toEqual(["s1"]);
+  });
+
+  it("좌표와 주소가 같아도 id가 다르면 다른 장소로 모두 보여 준다", () => {
+    const at = (id: string) => ({ ...place(id), address: "서울 성동구 1", location: { lat: 37.5, lng: 127 } });
+    const result = nearbyToShow({ places: [at("a")], clusters: [] }, [at("s1")], options());
+    expect(ids(result)).toEqual(["a", "s1"]);
+  });
+
+  it("게시물 장소로 그리던 곳을 고르면 SYSTEM으로 바뀌지 않는다", () => {
+    const result = nearbyToShow(nearby, [place("a")], options({ picked: { place: place("a"), system: false } }));
+    expect(ids(result)).toEqual(["a", "b"]);
+    expect(result.systemIds.has("a")).toBe(false);
+  });
+
+  it("같은 장소가 두 조회에 모두 있어도 복합 건물로 묶이지 않는다", () => {
+    const one = { ...place("a"), address: "서울 성동구 1", location: { lat: 37.5, lng: 127 } };
+    const result = nearbyToShow({ places: [one], clusters: [] }, [one], options());
+    const { singles, buildings } = groupComplexBuildings(result.places);
+    expect(buildings).toEqual([]);
+    expect(singles.map((p) => p.id)).toEqual(["a"]);
   });
 
   it("조회 결과를 바꾸지 않는다", () => {

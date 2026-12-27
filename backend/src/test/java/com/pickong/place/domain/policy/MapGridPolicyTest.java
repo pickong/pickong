@@ -36,4 +36,20 @@ class MapGridPolicyTest {
         assertThat(MapGridPolicy.cellSize(127, 37, 127, 37)).isPositive().isFinite();
         assertThat(MapGridPolicy.cellSize(-180, -90, 180, 90)).isPositive().isFinite();
     }
+
+    @Test
+    @DisplayName("줌으로 정한 칸은 한 단계 확대하면 정확히 절반이라, 확대해도 칸 경계가 어긋나지 않는다")
+    void cellSizeAtZoom() {
+        assertThat(MapGridPolicy.cellSizeAtZoom(12)).isEqualTo(0x1p-6);
+        for (int zoom = MapGridPolicy.MIN_ZOOM; zoom < MapGridPolicy.MAX_ZOOM; zoom++) {
+            assertThat(MapGridPolicy.cellSizeAtZoom(zoom + 1)).isEqualTo(MapGridPolicy.cellSizeAtZoom(zoom) / 2);
+        }
+    }
+
+    @Test
+    @DisplayName("줌에 비해 범위가 너무 넓으면 줌 기준 격자를 쓰지 않는다")
+    void fitsZoom() {
+        assertThat(MapGridPolicy.fitsZoom(127.022, 37.492, 127.033, 37.504, 15)).isTrue();
+        assertThat(MapGridPolicy.fitsZoom(127.0, 37.4, 127.1, 37.5, 21)).isFalse();
+    }
 }

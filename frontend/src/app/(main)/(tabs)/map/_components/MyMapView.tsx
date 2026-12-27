@@ -27,7 +27,7 @@ import { CollectionAddSheet, PlaceSaveToggle, SavePlaceButton, SavePlaceSheet } 
 import { routes } from "@/shared/config/routes";
 import { cn } from "@/shared/lib/cn";
 import { getCurrentPosition, type LatLng, type LatLngBounds } from "@/shared/lib/geo";
-import { MapView, type MapMarker } from "@/shared/map";
+import { mapGridZoom, MapView, type MapMarker } from "@/shared/map";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button, ButtonLink } from "@/shared/ui/Button";
 import { Badge, Skeleton, Thumb } from "@/shared/ui/display";
@@ -145,9 +145,12 @@ export const MyMapView = memo(function MyMapView({
   // 줌별 SYSTEM 장소 모습: 11 이하 숨김 · 12~16 화면 격자 묶음 · 17 이상 전부 (#255)
   const systemView = layers.system && bounds ? systemPlaceView(zoom) : "hidden";
   const systemEnabled = systemView !== "hidden";
+  // 저장한 장소는 저장 핀으로 그리므로 SYSTEM 묶음 개수에서 뺍니다(묶음 안에 무엇이 들었는지는 서버만 압니다).
   const systemQuery = usePlacesInBounds(systemEnabled ? bounds : null, category, {
     system: true,
+    excludeSaved: true,
     cluster: systemView === "cluster",
+    zoom: mapGridZoom(zoom),
   });
   // 조회 실패: 실패한 층은 빈 목록으로 그리고(내 장소 핀은 그대로) 지도 위에 안내 + 다시 시도
   const layerError = layerLoadErrorMessage({ feed: feedQuery.isError, system: systemQuery.isError });
@@ -583,6 +586,7 @@ export const MyMapView = memo(function MyMapView({
         cluster={openCluster}
         category={category}
         system={openClusterSystem}
+        excludeSaved={openClusterSystem}
         onClose={() => setOpenCluster(null)}
         onSelect={selectFromList}
       />
