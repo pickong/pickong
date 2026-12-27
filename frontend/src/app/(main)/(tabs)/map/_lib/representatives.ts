@@ -11,24 +11,20 @@ export interface RepresentativeOptions {
 }
 
 /**
- * 격자 칸마다 그릴 장소를 한 곳 고릅니다.
- * 1. 화면 안에 있는 쓸 수 있는 후보 중, 가장 높은 등급이면서 이미 보이던 곳이 있으면 그대로 둡니다.
+ * 한 칸의 후보를 그릴 순서로 늘어놓습니다.
+ * 1. 화면 안에 있는 쓸 수 있는 후보 중, 가장 높은 등급이면서 이미 보이던 곳.
  *    지도를 조금 옮길 때 가게가 바뀌지 않게 하되, 더 중요한 등급의 장소가 들어오면 그쪽으로 바꿉니다.
- * 2. 없으면 화면 안에서 순서가 가장 앞선 후보
- * 3. 화면 안에 후보가 없으면 순서가 가장 앞선 후보 (화면 바로 밖. 지도를 끌 때 바로 보이게)
- * 칸마다 몇 곳을 그릴지만 정합니다. 화면 전체의 마커 수 제한은 칸 크기와 따로 다룰 정책이라 여기에 없습니다.
+ * 2. 화면 안의 나머지 후보 (받은 순서)
+ * 3. 화면 밖 후보 (화면 바로 밖. 지도를 끌 때 바로 보이게)
  */
-export function pickRepresentatives(
-  cells: readonly (readonly PlaceCandidate[])[],
+export function orderCandidates(
+  cell: readonly PlaceCandidate[],
   { bounds, usable, shown }: RepresentativeOptions,
 ): MapPlace[] {
-  return cells.flatMap((cell) => {
-    const candidates = cell.filter((c) => usable(c.place));
-    const visible = candidates.filter((c) => inBounds(c.place.location, bounds));
-    const kept = visible.find((c) => c.tier === visible[0].tier && shown.has(c.place.id));
-    const picked = kept ?? visible[0] ?? candidates[0];
-    return picked ? [picked.place] : [];
-  });
+  const candidates = cell.filter((c) => usable(c.place));
+  const visible = candidates.filter((c) => inBounds(c.place.location, bounds));
+  const kept = visible.find((c) => c.tier === visible[0].tier && shown.has(c.place.id));
+  return [...new Set([...(kept ? [kept] : []), ...visible, ...candidates])].map((c) => c.place);
 }
 
 export const sameIds = (a: ReadonlySet<string>, b: ReadonlySet<string>) =>

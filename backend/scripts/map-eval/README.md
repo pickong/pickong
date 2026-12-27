@@ -1,6 +1,6 @@
 # 지도 조회 측정
 
-지도 화면(`/map`)의 SYSTEM · 게시물 · 저장 장소 표시를 같은 조건에서 반복해 잽니다. 수정 전후를 비교할 때 씁니다.
+지도 화면(`/map`)의 SYSTEM 대표 장소 조회를 같은 조건에서 반복해 잽니다. 조회 방식이나 순위를 바꾸기 전후를 비교할 때 씁니다.
 빈 임시 DB에서만 실행합니다. 개발 · 운영 DB에 `seed.sql`을 넣지 않습니다.
 
 ## 준비
@@ -22,34 +22,7 @@ DB_CONTAINER=pickong-map-eval bash backend/scripts/store-places/load.sh
 docker exec -i pickong-map-eval psql -U pickong -q < backend/scripts/map-eval/seed.sql
 ```
 
-## 실행
-
-```bash
-cd frontend
-MAP_EVAL_URL=http://localhost:8099 MAP_EVAL_OUT=<결과 폴더> npx vitest run map/_lib/mapEval
-```
-
-줌 12~16을 예전 숫자 묶음(`cluster`, `GET /places?zoom=`)과 지금 화면이 쓰는 대표 장소(`representative`, `GET /places/representatives`)로 각각 그려, 저장 · 게시물 마커까지 같은 조건에서 비교합니다.
-표시율(`coverage`)까지 재려면 아래 `dump.sql`로 만든 파일을 `MAP_EVAL_DUMP`로 넘깁니다. 대량 DB에는 덤프를 쓰지 않습니다.
-
-`MAP_EVAL_URL`이 없으면 이 테스트는 건너뜁니다(CI 포함). 끝나면 `docker rm -f pickong-map-eval`로 임시 DB를 지웁니다.
-
-## 조건과 결과
-
-| 항목 | 값 |
-| --- | --- |
-| 지역 | 성수 · 강남역 · 홍대 · 잠실 · 명동 · 대전둔산 · 대전신탄진 · 대전외곽 (좌표는 `mapEval.test.ts`) |
-| 줌 | 12 ~ 17 (GL 기준) |
-| 지도 크기 | 480×594 · 390×594 · 480×830 · 360×390 |
-| 필터 | 카테고리 전체, 표시 범위 전체(ALL) |
-| 이동 | 오른쪽 1/4 화면, 아래 1/4 화면, 한 단계 확대 |
-
-- `views-<방식>.json` · `views-summary-<방식>.json`: 마커 수, 겹침, 장소가 있는 칸 중 마커가 보이는 비율, 확대한 뒤 건물 핀에 들어가거나 없어진 대표 장소, 이동 · 확대 뒤 남은 마커, 중복 표시, 저장 장소가 숫자에 다시 세어진 수, 이동하면 숫자가 바뀐 칸
-- `cell-sizes.json`: 같은 줌 · 같은 화면 크기에서 위치 2,000곳의 묶음 칸 크기(px)
-- `requests.json` · `requests-summary.json`: 두 방식의 응답 시간과 크기(원본 · gzip). 실행한 컴퓨터의 값이라 운영 속도가 아닙니다
-
-브라우저와 네이버 지도를 쓰지 않는 **오프라인 재현**입니다. 요청은 실제 백엔드로 보내고 화면이 쓰는 함수로 마커를 계산하지만,
-화면 위치는 512px 타일 식으로 계산합니다.
+끝나면 `docker rm -f pickong-map-eval`로 임시 DB를 지웁니다.
 
 ## 격자 대표 장소 비교 실험
 
@@ -85,3 +58,8 @@ MAP_EVAL_SERVICE=1 MAP_EVAL_URL=http://localhost:8099 MAP_EVAL_DUMP=<dump.jsonl>
 
 - `sqlBench.mjs`의 방식 이름은 `파일[-fast][@순위][:칸마다 개수]`입니다. `-fast`는 좌표 변환과 로그 계산을 줄인 조회(`_spots_fast.sql`)입니다.
 - pgbench 시간은 연결 하나로 SQL만 잰 값이고 계획 시간이 들어 있습니다. EXPLAIN은 매번 새 연결이라 계획 시간에 PostGIS를 처음 읽는 시간이 섞입니다.
+
+## 화면 표시 비교 (끝난 실험)
+
+숫자 묶음과 대표 장소의 화면 비교, 마커 디자인 비교(A · B · C · D-1~3)는 결정이 끝나 저장소에서 지웠습니다.
+측정 코드(`mapEval.test.ts`)와 디자인 전환은 커밋 `a0883e71`에 있습니다.

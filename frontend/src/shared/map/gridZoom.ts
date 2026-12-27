@@ -5,3 +5,6 @@ import { shouldUseNaverGl } from "./naver/config";
  * 래스터 지도는 타일이 256px라 같은 축척의 줌 숫자가 GL보다 1 큽니다.
  */
 export const mapGridZoom = (zoom: number): number => Math.round(shouldUseNaverGl() ? zoom : zoom - 1);
+
+/** 이 줌에서 1px에 해당하는 경도(도). 위도는 메르카토르로 펼친 값에 같은 식을 씁니다. */
+export const mapDegreesPerPixel = (zoom: number): number => 360 / (shouldUseNaverGl() ? 512 : 256) / 2 ** zoom;
