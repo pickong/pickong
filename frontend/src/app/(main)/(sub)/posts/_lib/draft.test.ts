@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { Place } from "@/entities/place";
 import type { Post } from "@/entities/post";
 import {
+  applyPlaceToEmptyPhotos,
+  photosWithoutPlace,
   fromPost,
   hasCaptions,
   hasDraftChanges,
@@ -122,6 +124,42 @@ describe("이전 장소 · 본문 가져오기", () => {
     const copied = updateItem(items, "2", { caption: `${previousCaption(items, 2)} 두 번째` });
     expect(copied[0]).toMatchObject({ caption: "라떼" });
     expect(copied[2]).toMatchObject({ caption: "라떼 두 번째" });
+  });
+});
+
+describe("장소 없는 사진에 같은 장소 붙이기 (#651)", () => {
+  const mixed = [pItem("a", null), pItem("b", cafe), nItem("n", null, "글"), pItem("c", null)];
+
+  it("장소가 없는 사진에만 붙이고, 이미 장소가 있는 사진은 덮어쓰지 않음", () => {
+    const r = applyPlaceToEmptyPhotos(mixed, food);
+    expect(r.items.map((i) => i.place?.id ?? null)).toEqual(["food", "cafe", null, "food"]);
+    expect(r.applied).toBe(2);
+    expect(r.kept).toBe(1);
+  });
+
+  it("텍스트 항목은 장소가 없어도 붙이지 않음", () => {
+    const r = applyPlaceToEmptyPhotos(mixed, food);
+    expect(r.items[2]).toMatchObject({ kind: "note", place: null });
+  });
+
+  it("원본 항목은 바뀌지 않고, 장소가 있던 사진은 같은 객체로 유지됨", () => {
+    const r = applyPlaceToEmptyPhotos(mixed, food);
+    expect(mixed[0].place).toBeNull();
+    expect(r.items[1]).toBe(mixed[1]);
+  });
+
+  it("붙일 사진이 없으면 아무것도 바꾸지 않음 (사진 없음, 모두 장소 있음)", () => {
+    const allSet = [pItem("a", cafe), nItem("n", null, "글")];
+    expect(applyPlaceToEmptyPhotos([], food)).toEqual({ items: [], applied: 0, kept: 0 });
+    const r = applyPlaceToEmptyPhotos(allSet, food);
+    expect(r).toMatchObject({ applied: 0, kept: 1 });
+    expect(r.items).toEqual(allSet);
+  });
+
+  it("장소 없는 사진 수는 텍스트를 세지 않음", () => {
+    expect(photosWithoutPlace(mixed)).toBe(2);
+    expect(photosWithoutPlace([nItem("n", null, "글")])).toBe(0);
+    expect(photosWithoutPlace([])).toBe(0);
   });
 });
 
