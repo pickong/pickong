@@ -10,14 +10,14 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Place } from "@/entities/place";
 import { cn } from "@/shared/lib/cn";
 import { BottomSheet } from "@/shared/ui/BottomSheet";
 import { Button } from "@/shared/ui/Button";
 import { Photo } from "@/shared/ui/display";
 import { Textarea } from "@/shared/ui/form";
-import { BottomCta, Screen, TopBar } from "@/shared/ui/layout";
+import { Screen, TopBar } from "@/shared/ui/layout";
 import {
   countOf,
   hasCaptions,
@@ -34,6 +34,7 @@ import { PlacePickerSheet } from "./PlacePickerSheet";
  * - 사진: 장소 + 한마디(본문 나누기를 켰을 때만, 비어도 됨)
  * - 텍스트: 사진 자리에 보이는 글(필수) + 장소. 본문 나누기와 상관없이 씀
  * - 같은 장소 · 한마디를 반복해 쓰는 불편은 [이전 장소] 드롭다운(이 게시물의 다른 항목 장소만) · [이전 한마디 가져오기](글자만 복사)로 해결
+ * - 본문 · 공개 범위는 children, 게시 버튼 줄은 footer로 받아 한 화면에 보여 줌 (#650)
  */
 export function ItemsStep({
   items,
@@ -46,7 +47,8 @@ export function ItemsStep({
   onAddNote,
   onAddPhotos,
   onBack,
-  onNext,
+  children,
+  footer,
 }: {
   items: DraftItem[];
   /** 본문 나누기: 켜면 사진마다 한마디를 씀 */
@@ -62,7 +64,10 @@ export function ItemsStep({
   onAddNote: () => void;
   onAddPhotos: () => void;
   onBack: () => void;
-  onNext: () => void;
+  /** 항목 아래에 붙는 영역 (게시물 본문, 공개 범위) */
+  children?: ReactNode;
+  /** 화면 아래 고정 영역 (게시 버튼 줄) */
+  footer?: ReactNode;
 }) {
   // 장소를 고르는 항목 key (시트가 열린 동안)
   const [picking, setPicking] = useState<string | null>(null);
@@ -77,7 +82,7 @@ export function ItemsStep({
 
   return (
     <Screen>
-      <TopBar title="사진 · 장소 정리" onBack={onBack} />
+      <TopBar title="게시물 작성" onBack={onBack} />
       <div className="px-5 pt-1">
         <label data-guide="item-caption" className="flex cursor-pointer items-start gap-2.5 rounded-card bg-soft px-4 py-3">
           <input
@@ -306,11 +311,8 @@ export function ItemsStep({
         </p>
       </div>
 
-      <BottomCta>
-        <Button block onClick={onNext}>
-          다음 · 게시물 본문
-        </Button>
-      </BottomCta>
+      {children}
+      {footer}
 
       <BottomSheet
         open={confirmOff}
