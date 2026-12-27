@@ -75,6 +75,7 @@ class PlaceMatchAccuracyEvalTest {
 
     private List<Store> stores;
     private Map<String, List<Store>> sameStore;
+    private Map<String, String> bizIds;
     /** 도로명주소 · 지번주소 → 그 주소의 도로명주소들 */
     private Map<String, Set<String>> roadsByAddress;
 
@@ -84,6 +85,7 @@ class PlaceMatchAccuracyEvalTest {
         jdbc.execute("VACUUM ANALYZE places");
         stores = MatchEvalDatabase.stores(jdbc);
         sameStore = stores.stream().collect(Collectors.groupingBy(Store::identity));
+        bizIds = stores.stream().collect(Collectors.toMap(Store::publicId, Store::bizId));
         roadsByAddress = new HashMap<>();
         for (Store s : stores) {
             for (String address : List.of(s.address(), s.lotAddress())) {
@@ -145,7 +147,8 @@ class PlaceMatchAccuracyEvalTest {
         MatchEvalReport.write("accuracy-blog-cases.csv", csv(results));
     }
 
-    private record Result(Case testCase, Outcome outcome, ImportCandidate matched) {
+    /** @param searches 장소 검색을 부를 때마다 돌려받은 장소(순서 그대로) */
+    private record Result(Case testCase, Outcome outcome, ImportCandidate matched, List<List<String>> searches) {
     }
 
     private List<Result> evaluate(List<Case> cases) throws Exception {
@@ -175,8 +178,9 @@ class PlaceMatchAccuracyEvalTest {
 
     private Result match(Case c) {
         List<String> found = new ArrayList<>();
+        List<List<String>> searches = new ArrayList<>();
         int[] geocodes = {0};
-        ImportCandidate result = new ImportCandidateMatcher(recording(found), address -> {
+        ImportCandidate result = new ImportCandidateMatcher(recording(found, searches), address -> {
             geocodes[0]++;
             return geocode(address);
         }).match(List.of(c.input())).get(0);
@@ -188,11 +192,11 @@ class PlaceMatchAccuracyEvalTest {
         boolean confirmed = !result.needsReview();
         return new Result(c, new Outcome(c.answerInDb(), confirmed,
                 confirmed && answers.contains(result.matchedPlace().id()),
-                found.size(), rank(found, answers), rank(suggested, answers), geocodes[0]), result);
+                found.size(), rank(found, answers), rank(suggested, answers), geocodes[0]), result, searches);
     }
 
     /** 메서드가 늘거나 바뀌어도 쓸 수 있게, 장소 검색이 돌려준 장소를 부른 순서대로(중복 없이) 기록합니다. */
-    private PlaceSearchUseCase recording(List<String> found) {
+    private PlaceSearchUseCase recording(List<String> found, List<List<String>> searches) {
         return (PlaceSearchUseCase) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[] {PlaceSearchUseCase.class}, (proxy, method, args) -> {
                     Object result;
@@ -202,8 +206,9 @@ class PlaceMatchAccuracyEvalTest {
                         throw e.getCause();
                     }
                     if (result instanceof List<?> list) {
-                        list.stream().map(item -> ((PlaceSearchItem) item).publicId().toString())
-                                .filter(id -> !found.contains(id)).forEach(found::add);
+                        List<String> ids = list.stream().map(item -> ((PlaceSearchItem) item).publicId().toString()).toList();
+                        searches.add(ids);
+                        ids.stream().filter(id -> !found.contains(id)).forEach(found::add);
                     }
                     return result;
                 });
@@ -247,9 +252,11 @@ class PlaceMatchAccuracyEvalTest {
                 .append(MatchEvalMetrics.of(results.stream().map(Result::outcome).toList()).row("합계")).append('\n');
     }
 
-    private static String csv(List<Result> results) {
+    /** 단계끼리 장소와 순서까지 비교할 수 있게, 실행마다 바뀌는 공개 id 대신 상가업소번호로 적습니다. */
+    private String csv(List<Result> results) {
         StringBuilder csv = new StringBuilder("scenario,split,answer_in_db,input_name,input_address,input_region,answer_id,"
-                + "answer_name,answer_address,outcome,matched_name,matched_address,confidence,candidates,search_rank,suggest_rank,geocodes\n");
+                + "answer_name,answer_address,outcome,matched_name,matched_address,confidence,candidates,search_rank,suggest_rank,geocodes,"
+                + "matched_id,suggested_ids,searched_ids\n");
         for (Result r : results) {
             Case c = r.testCase();
             Outcome o = r.outcome();
@@ -259,7 +266,11 @@ class PlaceMatchAccuracyEvalTest {
                             c.answer() == null ? null : c.answer().address(),
                             !o.confirmed() ? "REVIEW" : o.correct() ? "CORRECT" : "WRONG",
                             matched == null ? null : matched.name(), matched == null ? null : matched.address(),
-                            r.matched().confidence(), o.candidates(), o.searchRank(), o.suggestRank(), o.geocodes())
+                            r.matched().confidence(), o.candidates(), o.searchRank(), o.suggestRank(), o.geocodes(),
+                            matched == null ? null : bizIds.get(matched.id()),
+                            r.matched().alternatives().stream().map(a -> bizIds.get(a.id())).collect(Collectors.joining(" ")),
+                            r.searches().stream().map(ids -> ids.stream().map(bizIds::get).collect(Collectors.joining(" ")))
+                                    .collect(Collectors.joining(" | ")))
                     .map(PlaceMatchAccuracyEvalTest::cell).collect(Collectors.joining(","))).append('\n');
         }
         return csv.toString();

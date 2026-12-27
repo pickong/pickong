@@ -102,6 +102,7 @@
 | [common_blueprint.md](common_blueprint.md) | 프론트 · 백엔드 공통 설계 (API 계약 · 용어 · 기능 정리) |
 | [frontend_blueprint.md](frontend_blueprint.md) | 프론트엔드 설계 (폴더 구조 · 계층 규칙 · 라우트 맵 · 엔티티 모델) |
 | [backend_blueprint.md](backend_blueprint.md) | 백엔드 설계 (헥사고날 구조 · 모듈 · 영속성 · 보안) |
+| [docs/place-matching.md](docs/place-matching.md) | 링크 가져오기 장소 매칭 개선 기록 (합성 데이터 정확도 · 로컬 검색 성능) |
 | [frontend/README.md](frontend/README.md) | 프론트 실행 · mock 전환 · 폴더 설명 |
 | [backend/README.md](backend/README.md) | 백엔드 실행 · 프론트와 맞출 API 계약 |
 

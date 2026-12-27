@@ -43,6 +43,7 @@ class PlaceMatchPerformanceEvalTest {
     private static final int MIN_SAMPLES = 1_000;
     /** 느린 조건에서 한 항목에 쓰는 최대 시간. 이 안에 표본을 못 채우면 결과에 표본 수가 그대로 보입니다. */
     private static final long BUDGET_NANOS = 180_000_000_000L;
+    private static final long HARD_BUDGET_NANOS = 60_000_000_000L;
     private static final String PLACE_QUERIES = "query ILIKE '%FROM places p%' AND query NOT ILIKE '%pg_stat%'";
 
     @Autowired
@@ -54,6 +55,9 @@ class PlaceMatchPerformanceEvalTest {
     @Autowired
     PlaceSearchUseCase places;
 
+    /** 느려지기 쉬운 이름. 기존 항목과 비교가 흔들리지 않게 따로 잽니다. */
+    private Map<String, List<String>> hardNames;
+
     private final StringBuilder report = new StringBuilder("# 장소 매칭 속도\n\n");
 
     @Test
@@ -64,6 +68,7 @@ class PlaceMatchPerformanceEvalTest {
         List<Store> stores = MatchEvalDatabase.stores(jdbc);
         Map<String, List<String>> names = names(stores);
         List<ExtractedCandidate> inputs = inputs(stores);
+        hardNames = hardNames(stores);
 
         measureAt(names, inputs);
         for (String scale : MatchEvalReport.env("MATCH_EVAL_SCALES", "").split(",")) {
@@ -89,11 +94,12 @@ class PlaceMatchPerformanceEvalTest {
             buildingSearch(inputs);
             if (workers != 0) {
                 matching(inputs);
+                hardSearch();
             }
         }
         jdbc.execute("ALTER SYSTEM RESET max_parallel_workers_per_gather");
         jdbc.queryForObject("SELECT pg_reload_conf()", Boolean.class);
-        plans(names);
+        plans(names, inputs);
         System.out.println(report);
     }
 
@@ -119,7 +125,7 @@ class PlaceMatchPerformanceEvalTest {
             all.forEach(n -> places.searchByName(n, ImportCandidateMatcher.SEARCH_LIMIT));
         }
         Map<String, List<Long>> times = new LinkedHashMap<>();
-        jdbc.queryForList("SELECT pg_stat_statements_reset()");
+        resetStats();
         long cpu = cpuMicros();
         long started = System.nanoTime();
         int done = 0;
@@ -139,13 +145,34 @@ class PlaceMatchPerformanceEvalTest {
         queryStats("검색 " + done + "번", done, cpu);
     }
 
+    /** 느려지기 쉬운 이름 검색. 종류마다 따로 재고 표 전체를 읽은 횟수도 봅니다. */
+    private void hardSearch() throws Exception {
+        report.append("### 느려지기 쉬운 이름 (`PlaceSearchUseCase.searchByName`)\n\n");
+        for (var group : hardNames.entrySet()) {
+            List<String> names = group.getValue();
+            names.stream().limit(10).forEach(n -> places.searchByName(n, ImportCandidateMatcher.SEARCH_LIMIT));
+            resetStats();
+            long cpu = cpuMicros();
+            List<Long> times = new ArrayList<>();
+            long started = System.nanoTime();
+            for (int i = 0; i < MIN_SAMPLES && System.nanoTime() - started < HARD_BUDGET_NANOS; i++) {
+                long from = System.nanoTime();
+                places.searchByName(names.get(i % names.size()), ImportCandidateMatcher.SEARCH_LIMIT);
+                times.add(System.nanoTime() - from);
+            }
+            cpu = cpuMicros() - cpu;
+            report.append(TIME_HEADER).append(timeRow(group.getKey(), times)).append('\n');
+            queryStats("검색 " + times.size() + "번", times.size(), cpu);
+        }
+    }
+
     /** 같은 건물의 장소 찾기. 이름 검색과 따로 재서 매칭 시간에서 차지하는 몫을 봅니다. */
     private void buildingSearch(List<ExtractedCandidate> inputs) throws Exception {
         report.append("### 건물 하나 검색 (`PlaceSearchUseCase.searchByRoadAddress`, 트랜잭션 포함)\n\n").append(TIME_HEADER);
         List<String> addresses = inputs.stream().map(c -> BuildingAddress.parse(c.address()).orElseThrow().fullText().orElseThrow())
                 .limit(MIN_SAMPLES).toList();
         addresses.stream().limit(50).forEach(a -> places.searchByRoadAddress(a, ImportCandidateMatcher.BUILDING_LIMIT));
-        jdbc.queryForList("SELECT pg_stat_statements_reset()");
+        resetStats();
         long cpu = cpuMicros();
         long started = System.nanoTime();
         List<Long> times = new ArrayList<>();
@@ -167,10 +194,10 @@ class PlaceMatchPerformanceEvalTest {
         report.append("### 링크 하나의 매칭 단계 (`ImportCandidateMatcher.match`)\n\n").append(TIME_HEADER);
         StringBuilder queries = new StringBuilder("| 장소 수 | 장소 검색 SQL 실행 |\n|---|--:|\n");
         for (int size : new int[] {1, 10, 30}) {
-            jdbc.queryForList("SELECT pg_stat_statements_reset()");
+            resetStats();
             List<Long> times = new ArrayList<>();
             long started = System.nanoTime();
-            for (int i = 0; i < Math.max(30, 300 / size) && (i < 3 || System.nanoTime() - started < BUDGET_NANOS); i++) {
+            for (int i = 0; i < Math.max(100, 300 / size) && (i < 3 || System.nanoTime() - started < BUDGET_NANOS); i++) {
                 long from = System.nanoTime();
                 matcher().match(slice(inputs, i * size, size));
                 times.add(System.nanoTime() - from);
@@ -206,17 +233,38 @@ class PlaceMatchPerformanceEvalTest {
         return new ImportCandidateMatcher(places, address -> GeocodeResult.of(GeocodeResult.Status.NOT_FOUND));
     }
 
+    private long[] scansBefore;
+
+    private void resetStats() {
+        jdbc.queryForList("SELECT pg_stat_statements_reset()");
+        scansBefore = scans();
+    }
+
+    /** places의 표 전체 읽기 · 인덱스 스캔 횟수. 병렬 작업자는 따로 세어 전체 읽기가 검색 수보다 많을 수 있습니다. */
+    private long[] scans() {
+        // 통계는 연결마다 모았다가 늦게 반영되므로 풀의 연결마다 바로 내보내게 합니다.
+        try (ExecutorService pool = Executors.newFixedThreadPool(10)) {
+            for (int i = 0; i < 10; i++) {
+                pool.submit(() -> jdbc.queryForList("SELECT pg_stat_force_next_flush(), pg_sleep(0.1)"));
+            }
+        }
+        return jdbc.queryForObject("SELECT seq_scan, coalesce(idx_scan, 0) FROM pg_stat_user_tables WHERE relname = 'places'",
+                (rs, n) -> new long[] {rs.getLong(1), rs.getLong(2)});
+    }
+
     private void queryStats(String title, int searches, long cpuMicros) {
         Map<String, Object> s = jdbc.queryForMap("""
                 SELECT sum(calls) AS calls, sum(rows) / sum(calls) AS rows, sum(total_exec_time) / sum(calls) AS ms,
                        sum(shared_blks_hit) / sum(calls) AS hit, sum(shared_blks_read) / sum(calls) AS read
                   FROM pg_stat_statements WHERE %s
                 """.formatted(PLACE_QUERIES));
+        long[] scans = scans();
         report.append("| ").append(title).append(" | 값 |\n|---|--:|\n")
                 .append("| 검색 한 번당 장소 SQL | %.2f번 |%n".formatted(num(s, "calls") / searches))
                 .append("| SQL 한 번의 DB 실행 시간(평균) | %.2fms |%n".formatted(num(s, "ms")))
                 .append("| 돌려준 행 | %.1f |%n".formatted(num(s, "rows")))
                 .append("| 공유 버퍼 hit / read (8KB 블록) | %.0f / %.0f |%n".formatted(num(s, "hit"), num(s, "read")))
+                .append("| places 표 전체 읽기 / 인덱스 스캔 | %d / %d |%n".formatted(scans[0] - scansBefore[0], scans[1] - scansBefore[1]))
                 .append("| 검색 한 번당 DB 컨테이너 CPU 시간 | %.1fms |%n%n".formatted(cpuMicros / 1000.0 / searches));
     }
 
@@ -230,34 +278,42 @@ class PlaceMatchPerformanceEvalTest {
     }
 
     /** 앱이 보낸 SQL 그대로의 실행 계획을 서버 로그(auto_explain)에서 가져옵니다. */
-    private void plans(Map<String, List<String>> names) throws Exception {
+    private void plans(Map<String, List<String>> names, List<ExtractedCandidate> inputs) throws Exception {
         setting("auto_explain.log_analyze", "on");
         setting("auto_explain.log_buffers", "on");
         report.append("## 실행 계획 (EXPLAIN ANALYZE, BUFFERS)\n\n");
-        for (var group : names.entrySet()) {
+        Map<String, List<String>> all = new LinkedHashMap<>(names);
+        all.putAll(hardNames);
+        for (var group : all.entrySet()) {
             String name = group.getValue().get(0);
-            places.searchByName(name, ImportCandidateMatcher.SEARCH_LIMIT);
-            setting("auto_explain.log_min_duration", "0");
-            String marker = "match-eval-" + System.nanoTime();
-            jdbc.queryForObject("SELECT '" + marker + "'", String.class);
-            places.searchByName(name, ImportCandidateMatcher.SEARCH_LIMIT);
-            Thread.sleep(500);
-            setting("auto_explain.log_min_duration", "-1");
-            Thread.sleep(300);
-            String logs = container.getLogs();
-            String mine = logs.substring(logs.indexOf(marker));
-            int query = mine.indexOf("FROM places p");
-            assertThat(query).as("장소 검색 실행 계획").isPositive();
-            int planStart = mine.indexOf("\tLimit", query);
-            StringBuilder plan = new StringBuilder();
-            for (String line : mine.substring(planStart).split("\n")) {
-                if (!line.startsWith("\t")) {
-                    break;
-                }
-                plan.append(line.strip().length() > 220 ? line.substring(1, 220) + " …" : line.substring(1)).append('\n');
-            }
-            report.append("**").append(group.getKey()).append(": ").append(name).append("**\n\n```\n").append(plan).append("```\n\n");
+            plan(group.getKey() + ": " + name, () -> places.searchByName(name, ImportCandidateMatcher.SEARCH_LIMIT));
         }
+        String address = BuildingAddress.parse(inputs.get(0).address()).orElseThrow().fullText().orElseThrow();
+        plan("건물: " + address, () -> places.searchByRoadAddress(address, ImportCandidateMatcher.BUILDING_LIMIT));
+    }
+
+    private void plan(String title, Runnable search) throws Exception {
+        search.run();
+        setting("auto_explain.log_min_duration", "0");
+        String marker = "match-eval-" + System.nanoTime();
+        jdbc.queryForObject("SELECT '" + marker + "'", String.class);
+        search.run();
+        Thread.sleep(500);
+        setting("auto_explain.log_min_duration", "-1");
+        Thread.sleep(300);
+        String logs = container.getLogs();
+        String mine = logs.substring(logs.indexOf(marker));
+        int query = mine.indexOf("FROM places p");
+        assertThat(query).as("장소 검색 실행 계획").isPositive();
+        int planStart = mine.indexOf("\tLimit", query);
+        StringBuilder plan = new StringBuilder();
+        for (String line : mine.substring(planStart).split("\n")) {
+            if (!line.startsWith("\t")) {
+                break;
+            }
+            plan.append(line.strip().length() > 220 ? line.substring(1, 220) + " …" : line.substring(1)).append('\n');
+        }
+        report.append("**").append(title).append("**\n\n```\n").append(plan).append("```\n\n");
     }
 
     private void setting(String name, String value) throws InterruptedException {
@@ -313,6 +369,22 @@ class PlaceMatchPerformanceEvalTest {
         names.put("두 글자 이름", MatchEvalCases.sample(stores.stream()
                 .filter(s -> PlaceNames.compact(s.name()).length() == 2).toList(), 15, 21).stream().map(Store::name).toList());
         names.put("DB에 없는 이름", MatchEvalCases.sample(stores, 15, 22).stream().map(s -> s.name() + "뷁뷁").toList());
+        return names;
+    }
+
+    private static Map<String, List<String>> hardNames(List<Store> stores) {
+        List<String> longest = stores.stream().map(Store::name).distinct()
+                .sorted(java.util.Comparator.comparingInt((String n) -> -PlaceNames.compact(n).length()).thenComparing(n -> n))
+                .limit(50).toList();
+        String text = String.join("", MatchEvalCases.sample(stores, 60, 24).stream().map(s -> PlaceNames.compact(s.name())).toList());
+        Map<String, List<String>> names = new LinkedHashMap<>();
+        names.put("DB에서 가장 긴 이름 50개", longest);
+        names.put("50자 이름", java.util.stream.IntStream.range(0, 50).mapToObj(i -> text.substring(i, i + 50)).toList());
+        names.put("51자 이름", java.util.stream.IntStream.range(0, 50).mapToObj(i -> text.substring(i, i + 51)).toList());
+        names.put("200자 이름", java.util.stream.IntStream.range(0, 50).mapToObj(i -> text.substring(i, i + 200)).toList());
+        names.put("부호가 이어진 이름", stores.stream().map(Store::name).distinct()
+                .filter(n -> PlaceNames.compact(n).matches(".*[^\\p{L}\\p{N}]{2}.*")).sorted().toList());
+        names.put("영문 · 숫자 두 글자", List.of("CU", "GS", "25", "KT", "SK", "BK"));
         return names;
     }
 
