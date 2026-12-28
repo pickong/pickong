@@ -28,6 +28,20 @@ it("실제 지도 응답의 UUID와 좌표를 유지하고 상세·회원 값을
   expect(fetchMock.mock.calls[2][0]).not.toContain("_map");
 });
 
+it("저장한 장소를 빼는 조건과 줌은 정했을 때만 붙입니다", async () => {
+  const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => Response.json({ places: [], clusters: [] }));
+  vi.stubGlobal("fetch", fetchMock);
+  const queryOf = (call: number) => Object.fromEntries(new URLSearchParams(String(fetchMock.mock.calls[call][0]).split("?")[1]));
+  await placeApi.inBounds(bounds, { category: null, system: true, excludeSaved: true });
+  await placeApi.listInBounds(bounds, { category: null, system: true, excludeSaved: true });
+  await placeApi.inBounds(bounds, { category: null, system: true });
+  await placeApi.inBounds(bounds, { category: null, system: true, zoom: 15 });
+  expect(queryOf(0)).toEqual({ bbox: "126.9,37.4,127,37.5", system: "true", excludeSaved: "true" });
+  expect(queryOf(1)).toEqual({ bbox: "126.9,37.4,127,37.5", system: "true", excludeSaved: "true", cluster: "false" });
+  expect(queryOf(2)).toEqual({ bbox: "126.9,37.4,127,37.5", system: "true" });
+  expect(queryOf(3)).toEqual({ bbox: "126.9,37.4,127,37.5", system: "true", zoom: "15" });
+});
+
 it("중첩 상세 계약에서 UUID, 저장 레코드와 영업시간을 그대로 받습니다", async () => {
   const place = { ...backendPlace, visibility: "PUBLIC", isCustom: false, imageUrl: "https://example.invalid/cover.png" };
   const body = { place, saved: null,
@@ -58,4 +72,19 @@ it("장소 검색은 지도 중심이 있으면 lat · lng를 붙이고, 없으�
 
   await placeApi.search("스타벅스");
   expect(Object.fromEntries(new URLSearchParams(String(fetchMock.mock.calls[1][0]).split("?")[1]))).toEqual({ q: "스타벅스" });
+});
+
+it("대표 장소는 칸마다 후보의 순서와 등급을 유지하고, 공개 지도 장소로 바꿉니다", async () => {
+  const { sourceType, ...candidate } = backendPlace;
+  const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () =>
+    Response.json({ cells: [{ places: [{ ...candidate, tier: 1 }, { ...candidate, id: "b", tier: 2 }] }] }));
+  vi.stubGlobal("fetch", fetchMock);
+
+  const cells = await placeApi.representatives(bounds, { category: "CAFE", zoom: 14 });
+
+  const [path, query] = String(fetchMock.mock.calls[0][0]).split("?");
+  expect(path).toBe("/api/v1/places/representatives");
+  expect(Object.fromEntries(new URLSearchParams(query))).toEqual({ bbox: "126.9,37.4,127,37.5", category: "CAFE", zoom: "14" });
+  expect(cells.map((cell) => cell.map((c) => [c.place.id, c.tier]))).toEqual([[[backendPlace.id, 1], ["b", 2]]]);
+  expect(cells[0][0].place).toMatchObject({ publicSummary: true, sourceType, location: { lat: 37.5, lng: 127 } });
 });

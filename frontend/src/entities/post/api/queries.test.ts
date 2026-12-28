@@ -74,6 +74,14 @@ describe("useFeedPlacesInBounds 실패 처리", () => {
     expect(out.data).toEqual([]);
   });
 
+  it("새 범위를 받는 중일 때만 이전 결과(placeholder)로 봄. 조회하지 않는 범위에서는 기다리는 중이 아님", () => {
+    const previous = { data: [place], isPlaceholderData: true };
+
+    expect(run(neighborhood, previous).isPlaceholderData).toBe(true);
+    expect(run(tooWide, previous).isPlaceholderData).toBe(false);
+    expect(run(null, previous).isPlaceholderData).toBe(false);
+  });
+
   it("범위가 없으면(내 장소만) 요청하지 않음", () => {
     const out = run(null, { data: [place], isError: false });
 

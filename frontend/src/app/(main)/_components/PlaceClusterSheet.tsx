@@ -9,19 +9,16 @@ import { ErrorState, Skeleton } from "@/shared/ui/display";
 export function PlaceClusterSheet({
   cluster,
   category = "ALL",
-  system,
   onClose,
   onSelect,
 }: {
   /** null이면 닫힘 */
   cluster: PlaceCluster | null;
   category?: PlaceCategory | "ALL";
-  /** 묶음을 만들 때 쓴 출처 조건 (true: SYSTEM만 · false: SYSTEM 제외 · 없음: 전체) */
-  system?: boolean;
   onClose: () => void;
   onSelect: (place: MapPlace) => void;
 }) {
-  const { data, isPending, isError, error } = usePlacesInCluster(cluster, category, system);
+  const { data, isPending, isError, error } = usePlacesInCluster(cluster, category);
   const rest = cluster && data ? cluster.count - data.length : 0;
 
   return (

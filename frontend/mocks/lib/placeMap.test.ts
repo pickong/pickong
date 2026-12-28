@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellSize, clusterPlaces, inBounds, listPlaces, MAX_LIST, MAX_SPOTS } from "./placeMap.ts";
+import { cellSize, clusterPlaces, gridCellSize, inBounds, listPlaces, MAX_LIST, MAX_SPOTS } from "./placeMap.ts";
 
 const BOUNDS = { west: 127.0, south: 37.5, east: 127.1, north: 37.6 };
 
@@ -23,6 +23,18 @@ describe("cellSize", () => {
   it("같은 크기의 범위는 위치가 달라도 칸 크기가 같음 (지도를 옮겨도 묶음이 유지됨)", () => {
     const moved = { west: 127.03, south: 37.5, east: 127.13, north: 37.6 };
     expect(cellSize(moved)).toBe(cellSize(BOUNDS));
+  });
+});
+
+describe("gridCellSize", () => {
+  it("줌을 받으면 범위와 관계없이 줌으로 정하고, 없으면 범위로 정함", () => {
+    expect(gridCellSize(BOUNDS, 13)).toBe(2 ** -7);
+    expect(gridCellSize({ ...BOUNDS, east: 127.13 }, 13)).toBe(2 ** -7);
+    expect(gridCellSize(BOUNDS, null)).toBe(cellSize(BOUNDS));
+  });
+
+  it("줌에 비해 범위가 너무 넓으면 범위로 정함", () => {
+    expect(gridCellSize(BOUNDS, 21)).toBe(cellSize(BOUNDS));
   });
 });
 
@@ -65,6 +77,18 @@ describe("clusterPlaces", () => {
       expect(c.bounds.south).toBeLessThanOrEqual(c.lat);
       expect(c.bounds.north).toBeGreaterThanOrEqual(c.lat);
     }
+  });
+});
+
+describe("clusterPlaces (줌으로 정한 칸)", () => {
+  it("범위에 걸친 칸은 범위 밖 장소까지 세고, 줌이 없으면 범위 안만 셈", () => {
+    const all = [...spread(MAX_SPOTS + 1), point("out", 37.52, 127.1003)];
+    const total = (zoom: number | null) => {
+      const { places, clusters } = clusterPlaces(all, { ...BOUNDS, east: 127.1 }, zoom);
+      return places.length + clusters.reduce((sum, c) => sum + c.count, 0);
+    };
+    expect(total(12)).toBe(all.length);
+    expect(total(null)).toBe(all.length - 1);
   });
 });
 

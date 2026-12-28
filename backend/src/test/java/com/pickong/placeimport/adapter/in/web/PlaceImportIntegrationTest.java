@@ -178,9 +178,9 @@ class PlaceImportIntegrationTest {
         UUID deleted = insertPlace(deletedName, "서울특별시 성동구 성수이로 2", "성수동", "PUBLIC");
         jdbc.update("UPDATE places SET deleted_at = now() WHERE public_id = ?", deleted);
         when(extractor.extract(anyString())).thenReturn(outcome(
-                new ExtractedCandidate(onyuName, null, "성수동", "온유"),
-                new ExtractedCandidate(hiddenName, null, "성수동", "숨은 가게"),
-                new ExtractedCandidate(deletedName, null, "성수동", "지운 가게")));
+                new ExtractedCandidate(onyuName, "서울 성동구 연무장길 12", "성수동", "온유"),
+                new ExtractedCandidate(hiddenName, "서울 성동구 성수이로 1", "성수동", "숨은 가게"),
+                new ExtractedCandidate(deletedName, "서울 성동구 성수이로 2", "성수동", "지운 가게")));
 
         String id = startAndRun(me, "{\"text\": \"성수동 카페 온유와 숨은 가게에 다녀왔어요\"}");
 
@@ -198,7 +198,7 @@ class PlaceImportIntegrationTest {
     @Test
     @DisplayName("같은 링크(추적 파라미터만 다름)의 최근 결과는 다시 분석하지 않고 바로 DONE, 하루 요청 수에도 세지 않음")
     void cache() throws Exception {
-        when(extractor.extract(anyString())).thenReturn(outcome(new ExtractedCandidate(onyuName, null, null, null)));
+        when(extractor.extract(anyString())).thenReturn(outcome(new ExtractedCandidate(onyuName, "서울 성동구 연무장길 12", null, null)));
         startAndRun(me, "{\"url\": \"" + BLOG + "\"}");
         long other = insertUser();
 
@@ -215,7 +215,7 @@ class PlaceImportIntegrationTest {
     @Test
     @DisplayName("같은 회원이 같은 링크를 다시 보내면 최근에 끝낸 작업을 그대로 돌려주고 새 작업을 만들지 않음")
     void sameUserSameLinkReturnsExistingJob() throws Exception {
-        when(extractor.extract(anyString())).thenReturn(outcome(new ExtractedCandidate(onyuName, null, null, null)));
+        when(extractor.extract(anyString())).thenReturn(outcome(new ExtractedCandidate(onyuName, "서울 성동구 연무장길 12", null, null)));
         String first = startAndRun(me, "{\"url\": \"" + BLOG + "\"}");
 
         for (int i = 0; i < 3; i++) {
@@ -230,7 +230,7 @@ class PlaceImportIntegrationTest {
     @Test
     @DisplayName("저장된 후보의 장소가 그 뒤 지워지거나 공개가 끝나면 읽을 때 빼고, 확인된 장소였으면 확인 필요로 바뀜")
     void storedCandidatesFollowCurrentPlaces() throws Exception {
-        when(extractor.extract(anyString())).thenReturn(outcome(new ExtractedCandidate(onyuName, null, "성수동", "온유")));
+        when(extractor.extract(anyString())).thenReturn(outcome(new ExtractedCandidate(onyuName, "서울 성동구 연무장길 12", "성수동", "온유")));
         String id = startAndRun(me, "{\"text\": \"성수동 카페 온유에 다녀왔어요\"}");
         job(me, id).andExpect(jsonPath("$.candidates[0].matchedPlace.id").value(onyu.toString()));
 
@@ -277,7 +277,7 @@ class PlaceImportIntegrationTest {
     void extractionRetry() throws Exception {
         when(extractor.extract(anyString()))
                 .thenThrow(new ImportStepException(ImportFailure.EXTRACTION_FAILED))
-                .thenReturn(outcome(new ExtractedCandidate(onyuName, null, null, null)));
+                .thenReturn(outcome(new ExtractedCandidate(onyuName, "서울 성동구 연무장길 12", null, null)));
 
         String id = startAndRun(me, "{\"text\": \"성수동 카페 온유에 다녀왔어요\"}");
 
@@ -292,7 +292,7 @@ class PlaceImportIntegrationTest {
         ImportStepException busy = new ImportStepException(ImportFailure.EXTRACTION_BUSY);
         when(extractor.extract(anyString()))
                 .thenThrow(busy, busy, busy)
-                .thenReturn(outcome(new ExtractedCandidate(onyuName, null, null, null)));
+                .thenReturn(outcome(new ExtractedCandidate(onyuName, "서울 성동구 연무장길 12", null, null)));
         String recovered = startAndRun(me, "{\"text\": \"성수동 카페 온유에 다녀왔어요\"}");
         job(me, recovered).andExpect(jsonPath("$.status").value("DONE"));
         verify(extractor, times(4)).extract(anyString());

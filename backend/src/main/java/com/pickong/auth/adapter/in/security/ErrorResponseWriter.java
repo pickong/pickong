@@ -24,7 +24,7 @@ public class ErrorResponseWriter {
 
     /**
      * 응답에 오류 코드에 맞는 상태(401 · 403 등)와 JSON 본문을 씁니다.
-     * 예: {@code 401 {"status":401,"code":"UNAUTHORIZED","message":"로그인이 필요해요."}}
+     * 예: {@code 401 {"status":401,"code":"UNAUTHORIZED","message":"로그인이 필요합니다."}}
      */
     public void write(HttpServletResponse response, ErrorCode errorCode) throws IOException {
         response.setStatus(errorCode.getStatus());

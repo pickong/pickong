@@ -480,7 +480,8 @@ ERD와 API 명세서('보류' 제외)를 기준으로 정리한 **백엔드 아�
 | PUT | `/me/pin-colors` | `PinColorUseCase.update` | 구현됨. 보낸 쪽(`saved` · `system`)만 바꾸고 전체 설정을 돌려줌. 잘못된 값은 400 `INVALID_PIN_COLORS` |
 | GET | `/me/map-categories` | `MapCategoryUseCase.get` | 구현됨(#295). 보이는 카테고리를 칩 순서대로 `{ categories: [...] }`. 저장 전에는 기본값. 아래 '지도 카테고리 칩 설정' 참고 |
 | PUT | `/me/map-categories` | `MapCategoryUseCase.replace` | 구현됨(#296). 본문 `{ categories: [...] }`(보일 카테고리를 칩 순서대로, 빈 목록이면 모두 숨김)로 설정 전체를 바꾸고 GET과 같은 응답. 잘못된 값은 400 `INVALID_MAP_CATEGORIES` |
-| GET | `/places?bbox=&category=&cluster=` | `PlaceQueryUseCase.findMap` / `findInBounds` | 구현됨. `places` 행만. bbox(서경,남위,동경,북위)는 필수이고, 없으면 400. 대기 · 반려 제보는 없음. 응답은 `{ places, clusters }`. 아래 '지도 장소 묶기' 참고 |
+| GET | `/places?bbox=&category=&cluster=&system=&excludeSaved=&zoom=` | `PlaceQueryUseCase.findMap` / `findInBounds` | 구현됨. `places` 행만. bbox(서경,남위,동경,북위)는 필수이고, 없으면 400. 대기 · 반려 제보는 없음. 응답은 `{ places, clusters }`. 아래 '지도 장소 묶기' 참고 |
+| GET | `/places/representatives?bbox=&zoom=&category=` | `RepresentativePlaceUseCase.findRepresentatives` | 구현됨(`RepresentativePlaceController`, common 5.32). 로그인 필수. 격자 칸마다 SYSTEM 대표 후보 최대 5곳. bbox · zoom이 없거나 틀리면 400 `INVALID_INPUT`. 아래 '지도 대표 장소' 참고 |
 | POST | `/places` | `CustomPlaceUseCase.create` | 구현됨 (#312). 컨트롤러는 savedplace의 `MyPlaceController`(내 지도 저장과 한 트랜잭션, 아래 savedplace 표). place는 CUSTOM · 만든 사람 · 항상 PRIVATE 장소만 만듦. 제보 접수가 아님 |
 | GET | `/me/places` | `CustomPlaceUseCase.listMine` | 구현됨 (#506, `MyCustomPlaceController`). 직접 등록한 장소 목록: `owner_id` = 나 · CUSTOM · `deleted_at IS NULL`, 최신순(`created_at DESC, id DESC`). 복제본(#509) 포함, SYSTEM · 남의 장소 · 삭제된 장소 제외. 응답은 프론트 `PlaceDto` 배열(`isCustom` true, `businessHours` null). places 테이블만 읽어 JOIN 없음 (`MyCustomPlaceControllerIntegrationTest`) |
 | PATCH | `/places/{placeId}` | `CustomPlaceUseCase.update` | 구현됨 (#507, `MyCustomPlaceController`). 직접 등록한 장소 수정: 본문 `{ name?, category?, description? }` 중 보낸 값만 등록과 같은 규칙 · 오류 코드로 검사해 바꾸고 200 `PlaceDto`. 설명은 빈 문자열이면 지움. 공개 범위는 받지 않음(항상 PRIVATE). `owner_id` = 나 · CUSTOM · `deleted_at IS NULL`인 행을 `FOR UPDATE`로 잠가 읽고, 없으면(남의 장소 · SYSTEM · 삭제됨 · 없는 id · 형식이 틀린 id) 404 `PLACE_NOT_FOUND`. GET 상세(savedplace `MemberPlaceDetailController`)와 경로가 같고 메서드만 다름 (`MyCustomPlaceControllerIntegrationTest`) |
@@ -491,9 +492,11 @@ ERD와 API 명세서('보류' 제외)를 기준으로 정리한 **백엔드 아�
 | GET | `/addresses/search` | `AddressSearchUseCase.search` | 구현됨 (#629, `AddressSearchController`). 주소로 위치 찾기(common 5.31). 행정안전부 도로명주소 검색 API(`AddressDirectoryPort` → `adapter/out/external/juso/JusoAddressAdapter`), 최대 10건 + `totalCount`. 검색어 정리 · 2자 미만 빈 결과는 서비스. 승인키는 링크 가져오기와 같은 `JUSO_SEARCH_API_KEY` · `JUSO_COORD_API_KEY`(설정 `pickong.place.address-search.juso.*`), 없으면 503 |
 | GET | `/addresses/{addressId}/location` | `AddressSearchUseCase.locate` | 구현됨 (#629). `addressId` = `행정구역코드-도로명코드-지하여부-본번-부번`을 좌표제공 API에 넘기고 UTM-K → WGS84는 PostGIS(`UtmkConverter`). 호출 사이 500ms 간격(5초 10번 제한)은 승인키 값을 키로 한 common `CallSpacer`로 지켜, 같은 키를 쓰는 placeimport의 `JusoGeocodeAdapter`와 간격을 함께 씀(한도가 승인키마다 걸릴 수 있어서, 한 서버 프로세스 안). 좌표 변환 DB 오류(`DataAccessException`)도 503 `ADDRESS_SEARCH_UNAVAILABLE`. API 호출 코드는 placeimport와 따로(합치기는 후속) |
 
-**지도 장소 묶기:** `bbox`가 있으면 혼자 있는 장소는 `places`, 묶은 장소는 `clusters`(`lat` · `lng` · `count` · `bounds`)로 나눠 돌려줍니다. 범위 안의 서로 다른 좌표가 200개 이하면 같은 좌표끼리만 묶고, 넘으면 격자로 묶습니다(칸 크기는 `MapGridPolicy`). 단, `system=true`(SYSTEM 장소)는 개수와 관계없이 **항상 격자로** 묶습니다. 밀도가 중간인 곳도 겹치는 만큼만 묶이고, 한 칸에 한 곳뿐이면 장소로 돌려줍니다(#255). 내 지도는 이 묶음을 GL 줌 12~16에서 쓰고, 17 이상에서는 묶지 않은 목록(`cluster=false`)을 씁니다. 지도마다 줌 값이 뜻하는 범위가 달라 줌이 아니라 좌표 수로 정합니다. `category`를 주면 그 카테고리만 셉니다. `cluster=false`는 묶지 않은 목록(이름순, 최대 500곳)이고 `clusters`는 비어 있습니다. `system=true`면 출처(`source_type`)가 `SYSTEM`인 장소만, `system=false`면 `SYSTEM`이 아닌 장소만 읽고, 없으면 전체입니다(내 지도는 지도 표시 범위가 `ALL`일 때만 `system=true`로 SYSTEM 장소를 조회하고, `SYSTEM`이 아닌 장소는 이 API로 그리지 않습니다. 게시물 장소는 `GET /feeds/places/in-bounds`, #300). `bbox`가 없으면 전체 장소를 한 번에 돌려주지 않도록 400(`INVALID_INPUT`)이고, 가로나 세로 한 변이 16km를 넘으면 400(`BOUNDS_TOO_LARGE`)입니다(`MapBoundsPolicy` → common `BoundingBox`, `/feeds/places/in-bounds`와 같은 규칙. 프론트는 15km를 넘으면 요청하지 않고, 범위를 바깥쪽으로 약 100m씩 넓혀 보내므로 여유를 둡니다). 범위 조회는 `places`의 `location::geometry` GiST 인덱스(V18)를 씁니다. 묶음 개수에는 회원이 이미 저장한 장소도 포함됩니다. SQL은 `PlaceMapQueryAdapter`에 있습니다.
+**지도 장소 묶기:** `bbox`가 있으면 혼자 있는 장소는 `places`, 묶은 장소는 `clusters`(`lat` · `lng` · `count` · `bounds`)로 나눠 돌려줍니다. 범위 안의 서로 다른 좌표가 200개 이하면 같은 좌표끼리만 묶고, 넘으면 격자로 묶습니다(칸 크기는 `MapGridPolicy`). 단, `system=true`(SYSTEM 장소)는 개수와 관계없이 **항상 격자로** 묶습니다. 밀도가 중간인 곳도 겹치는 만큼만 묶이고, 한 칸에 한 곳뿐이면 장소로 돌려줍니다(#255). 내 지도는 GL 줌 12~16에서 이 묶음 대신 대표 장소(아래)를 쓰고, 17 이상에서는 묶지 않은 목록(`cluster=false`)을 씁니다. 지도마다 줌 값이 뜻하는 범위가 달라, 묶을지 말지는 줌이 아니라 좌표 수로 정합니다. 묶는 **칸 크기**는 `zoom`(512px 타일 기준 정수, 11~21)을 받으면 줌으로 정하고(`2^(6-zoom)`도, 정수 줌에서 약 91px), 범위에 걸친 칸은 범위 밖 부분까지 전부 셉니다(`MapCells`, 한 변이 최대 두 칸 넓어짐). 같은 칸은 어디서 보든 개수와 위치가 같아 지도를 옮겨도 묶음이 유지됩니다. 묶음 위치는 읽는 순서에 따라 끝자리가 달라지지 않게 소수 일곱째 자리로 맞춥니다. `zoom`이 없거나 범위가 그 줌의 화면보다 훨씬 넓으면(긴 변 64칸 초과) 범위로 칸 크기를 정하고 범위 안만 셉니다. `category`를 주면 그 카테고리만 셉니다. `cluster=false`는 묶지 않은 목록(이름순, 최대 500곳)이고 `clusters`는 비어 있습니다. `system=true`면 출처(`source_type`)가 `SYSTEM`인 장소만, `system=false`면 `SYSTEM`이 아닌 장소만 읽고, 없으면 전체입니다(내 지도는 지도 표시 범위가 `ALL`일 때만 `system=true`로 SYSTEM 장소를 조회하고, `SYSTEM`이 아닌 장소는 이 API로 그리지 않습니다. 게시물 장소는 `GET /feeds/places/in-bounds`, #300). `bbox`가 없으면 전체 장소를 한 번에 돌려주지 않도록 400(`INVALID_INPUT`)이고, 가로나 세로 한 변이 16km를 넘으면 400(`BOUNDS_TOO_LARGE`)입니다(`MapBoundsPolicy` → common `BoundingBox`, `/feeds/places/in-bounds`와 같은 규칙. 프론트는 15km를 넘으면 요청하지 않고, 범위를 바깥쪽으로 약 100m씩 넓혀 보내므로 여유를 둡니다). 범위 조회는 `places`의 `location::geometry` GiST 인덱스(V18)를 씁니다. 묶음 개수에는 회원이 이미 저장한 장소도 포함되고, `excludeSaved=true`면 뺍니다(savedplace의 `saved_places`를 읽기 전용 SQL로 봄, 6.1). 16km 제한은 칸으로 넓히기 전의 요청 범위에 적용합니다. 수정 전후 측정은 `backend/scripts/map-eval`에 있습니다. SQL은 `PlaceMapQueryAdapter`에 있습니다.
 
-**이름으로 장소 찾기 (#333):** `PlaceSearchUseCase.searchByName(name, limit)`은 공백을 빼고 소문자로 바꾼 이름이 서로 포함되는 공개 · 삭제되지 않은 장소를 돌려줍니다(이름이 같은 곳 먼저, 그다음 이름 길이가 가까운 순, 2자 미만이면 빈 목록). 링크 가져오기의 매칭(5.3.4) 전용입니다. 지도 장소 검색(`/places/search`)은 규칙(개수 · 오타 · 초성 · 거리)이 달라 `MapPlaceSearchUseCase`로 따로 둡니다(#365). SQL은 `PlaceSearchQueryAdapter`이고 인덱스 없이 훑습니다.
+**지도 대표 장소:** `RepresentativePlaceService`가 묶기와 같은 칸(`MapGridPolicy` · `MapCells`)을 정하고, `RepresentativePlaceQueryAdapter`가 칸마다 `ROW_NUMBER`로 후보를 고릅니다. 고르는 순서는 `RepresentativeRanking`(domain)에 있고 두 단계를 구분합니다: ① 업무 등급(카테고리 → 숫자, 지금은 정하지 않아 모두 1) ② 같은 등급 안의 고정 순서(`public_id`, 인기 아님). 칸마다 후보 수(5)도 여기서 정합니다. 읽는 장소가 수만 곳일 수 있어, 좌표 변환은 장소마다 한 번만 하고(`OFFSET 0`), 세로 칸 번호는 로그 계산 대신 미리 계산한 칸 경계 위도(`MapCells.rowEdgeLatitudes`)와 `width_bucket`으로 구합니다. 경계 배열은 `double[]` 그대로 바인딩합니다(문자열로 보내면 장소마다 다시 변환해 크게 느려짐). 측정은 `backend/scripts/map-eval/README.md`에 있습니다.
+
+**이름으로 장소 찾기 (#333):** `PlaceSearchUseCase.searchByName(name, limit)`은 공백을 빼고 소문자로 바꾼 이름이 서로 포함되는 공개 · 삭제되지 않은 장소를 돌려줍니다(이름이 같은 곳 먼저, 그다음 이름 길이가 가까운 순, 2자 미만이면 빈 목록). 링크 가져오기의 매칭(5.3.4) 전용입니다. 지도 장소 검색(`/places/search`)은 규칙(개수 · 오타 · 초성 · 거리)이 달라 `MapPlaceSearchUseCase`로 따로 둡니다(#365). `searchByRoadAddress(roadAddress, limit)`는 도로명주소가 글자까지 같은 공개 장소(최대 300곳)이고 역시 링크 가져오기 전용입니다. SQL은 `PlaceSearchQueryAdapter`입니다. 이름은 이미 있는 GIN 인덱스 두 개로 찾습니다. 장소 이름이 검색어를 포함하는 쪽은 `name_jamo LIKE`로 고른 뒤 `strpos`로 다시 확인하고(한글 두 글자도 자모로는 3자 이상이라 인덱스를 씀), 검색어가 장소 이름을 포함하는 쪽은 검색어의 부분 문자열 목록과 같은지 봅니다(`ix_places_name_compact_trgm`). 인덱스가 더 느린 검색어는 같은 조건으로 표 전체를 훑습니다(결과는 같음): 50자 초과(부분 문자열이 길이의 제곱으로 늚), 영문 · 숫자 두 글자와 부호가 이어진 이름(`co.,ltd`, trigram을 못 만드는 조각마다 인덱스 전체를 읽음). 주소는 Hash 인덱스 `ix_places_address_hash`를 씁니다. 같은 값 비교에만 쓰이므로 앞부분 일치 · 정렬 · `btrim(address)` 비교(지도 검색의 건물 범위)에는 쓰이지 않습니다.
 
 **지도 장소 검색 (#366):** `MapPlaceSearchUseCase.search(viewerId, query, center, building)`는 장소 이름으로 최대 20곳을 찾습니다. HTTP는 `GET /places/search`(#430)입니다. `building`(`BuildingScope`: 주소 + 영역, #264)이 있으면 주소가 같고(`btrim`) 영역 안(경계 포함)의 장소만 찾습니다. 건물은 사용자가 지도에서 본 건물이라, 프론트가 시트 장소들을 꼭 맞게 감싼 영역을 보내고 서버는 넓히지 않습니다(common 5.20). 어댑터는 `ix_places_location_geom`(GiST)을 쓰는 `location::geometry && ST_MakeEnvelope(…)`로 거릅니다. 범위가 없으면 이 조건을 SQL에서 빼서 지도 검색의 쿼리 계획은 그대로입니다. 검색어의 앞뒤 공백을 빼고, 비어 있으면 빈 목록입니다. 삭제되지 않은 공개 장소와 보는 회원이 만든 비공개 장소만 나옵니다(`viewerId`가 없으면 공개만). 역(`STATION`)은 검색어에 "역"이 있을 때만 넣습니다. 정렬은 완전 일치 > 앞부분 일치 > 포함 > 유사도입니다. `center`가 있으면(지도 검색) 가까운 곳이 먼저입니다(#521): 거리를 1km(`NEAR_BUCKET_METERS`) 단위로 묶어 일치 단계보다 먼저 보고, 같은 묶음 안에서 일치 단계 → 거리 순입니다. 오타로만 걸린 곳과 받침을 옮긴 값으로만 걸린 곳은 가까워도 뒤입니다. 일치 단계는 `matched` CTE에서 한 번 계산하고, 정렬만 `ORDER_BY_MATCH` · `ORDER_BY_NEAR`로 나눕니다. 거리는 묶음과 묶음 안 정렬에 두 번 쓰므로 `LATERAL (… OFFSET 0)`로 행마다 한 번만 계산합니다(풀리면 `ST_Distance`가 두 번 불려 `ㅅㅌ` 검색이 47ms → 128ms, 로컬 3.6만 곳 측정). 바꾼 뒤 로컬 측정(중앙값)은 이전과 같은 수준입니다: `카페` 49→47ms, `ㅅㅌ` 59→56ms, `국밥` · `스타벅스` 1–2ms. 오타는 `word_similarity`(검색어와 이름 안에서 가장 비슷한 부분의 유사도)로 보고 기준값은 `pg_trgm` 기본값 0.6입니다. 장소 이름에는 지점명이 붙어(`스타벅스강남R`) 이름 전체를 비교하는 `similarity`로는 오타가 거의 걸리지 않기 때문입니다. `V202612040923__add_place_name_search.sql`이 `pg_trgm`과 `name_jamo`(`place_name_jamo` = `normalize(lower(name), NFKD)`에서 공백을 지운 값. 이름은 대부분 붙여 쓰고 검색어는 띄어 쓰므로) · `name_choseong`(그 값에서 중성 · 종성을 지움) 생성 컬럼을 만듭니다. 함수 안에서 다른 함수는 `public.`을 붙여 부릅니다(`search_path`가 빈 `pg_restore` 세션에서도 계산되도록). `lower()`는 STABLE이라 생성 컬럼에 바로 쓰지 못하고, 같은 식을 IMMUTABLE 함수로 감쌌습니다. 검색어도 그 함수로 정규화합니다. 초성만 있는 검색어(`ㅅㅌㅂㅅ`)는 `name_choseong`과 비교하고(검색어에 한글 초성이 하나 이상 있을 때만. 초성 함수는 한글 밖의 글자를 그대로 두므로, 이 확인이 없으면 영문 · 숫자만 친 검색어도 초성 검색이 됨, #429), 겹자음 한 글자(`ㅄ`)는 자음 두 개로 풀어 비교합니다. 입력 도중 다음 글자의 첫 자음이 받침으로 붙은 검색어(`블룹`)는 그 받침을 옮긴 값(`블루ㅂ`)으로도 앞부분 · 포함 일치를 봅니다(겹받침은 뒤 자음만). 초성 · 받침을 옮긴 값으로 이름 전체가 같으면 완전 일치(0단계)입니다(`ㅅㅌㅂㅅ` → `스타벅스`가 `스타벅스강남R`보다 먼저, #429). 같은 단계 안에서는 원래 검색어로 일치한 곳이 먼저입니다(`수선` → `보리수선릉점`이 `수서난원`보다 먼저). 이 두 가지는 공유 커널의 `HangulQueryPolicy`(순수 함수, 4.5)이고, 컬렉션 검색도 같은 정책을 씁니다(#410). SQL은 `MapPlaceSearchQueryAdapter`이고, 찾는 조건은 인덱스를 쓰는 연산자(`LIKE` · `<%`)로만 씁니다(아래 "검색 인덱스 (#370)"). 자모 3자 미만 검색어는 오타 조건을 보지 않습니다(인덱스를 못 쓰고, 0.6을 넘는 이름은 어차피 포함 일치로 걸림). 거리 정렬은 구면 거리(`ST_Distance(…, false)`)입니다. 회전타원체 계산은 프로세스마다 처음 한 번 준비에 약 100ms가 들고 병렬 작업자는 매번 새 프로세스라, 검색마다 그 비용을 냈습니다(#370). 검색엔진으로 바꿀 때는 `MapPlaceSearchPort` 어댑터만 바꿉니다.
 
@@ -1865,7 +1868,9 @@ placeimport/
 │   │   ├── UrlNormalizer.java             # http(s)만, 추적 파라미터 · # 제거, 네이버 블로그 PC · 모바일 · PostView → 대표 주소 (캐시 키)
 │   │   ├── ContentNormalizer.java
 │   │   ├── CandidateMatchPolicy.java      # 5.3.4
-│   │   ├── CandidateDeduplicationPolicy.java   # 같은 장소로 확인된 후보 · 확인 안 된 같은 이름 후보 합치기
+│   │   ├── SamePlaceNamePolicy.java       # 같은 건물에서 이름이 같은 가게를 가리키는지 (5.3.4)
+│   │   ├── BuildingAddress.java           # 도로명주소가 같은 건물인지 비교 (5.3.4)
+│   │   ├── CandidateDeduplicationPolicy.java   # 같은 장소로 확인된 후보 · 이름이 같고 주소가 다르지 않은 후보 합치기
 │   │   └── ImportRetryPolicy.java         # LLM 붐빔(503 · 429)은 2 · 5 · 10초 기다리며 3번 더, 그 밖에 재시도할 실패는 1번 더
 │   └── event/ImportJobRequestedEvent.java # 모듈 내부용 (커밋 후 비동기 실행 시작)
 ├── application/
@@ -1920,8 +1925,8 @@ placeimport/
 ImportJobExecutionService.run(jobId)           트랜잭션 없이, 단계를 기록할 때만 짧게 저장
   ① FETCH    step=1 저장 → 링크면 WebContentFetchPort.fetch (텍스트면 그대로) → ContentNormalizer (10자 미만이면 CONTENT_EMPTY)
   ② EXTRACT  step=2 저장 → PlaceCandidateExtractorPort.extract → 시도마다 ExtractionRunPort.record (실패 포함)
-  ③ MATCH    step=3 저장 → 후보(최대 30)마다 PlaceSearchUseCase.searchByName(20곳) → CandidateMatchPolicy → CandidateDeduplicationPolicy
-             → 확인되지 않았고 주소가 있으며 중복이 아닌 후보(최대 15, 작업당 30초 예산, API 오류 3번 연속이면 멈춤)만 AddressGeocodePort (실패해도 후보는 그대로, 로그에는 승인키를 가림)
+  ③ MATCH    step=3 저장 → 후보(최대 30)마다 PlaceSearchUseCase.searchByRoadAddress(같은 건물) · searchByName(20곳) → CandidateMatchPolicy → CandidateDeduplicationPolicy
+             → 확인되지 않았고 주소가 있으며 중복이 아닌 후보(최대 15, 작업당 30초 예산, API 오류 3번 연속이면 멈춤)만 AddressGeocodePort → 건물을 새로 알게 되면 다시 맞추고 중복도 다시 봄 (실패해도 후보는 그대로, 로그에는 승인키를 가림)
   ④ FINALIZE DONE · step=4 · result 저장
   단계 저장은 모두 "WHERE status = 'RUNNING'" → 그사이 그만두었으면 0행이라 다음 단계로 넘어가지 않음
   실패: ImportStepException → ImportRetryPolicy가 재시도할 실패면 기다렸다가 같은 단계를 다시(붐빔 503 · 429는 2 · 5 · 10초 뒤 최대 3번, 그 밖에는 2초 뒤 1번), 아니면 FAILED(사유 코드)
@@ -1945,13 +1950,38 @@ ImportJobExecutionService.run(jobId)           트랜잭션 없이, 단계를 �
 | 항목 | 점수 |
 | --- | --- |
 | 이름 | 공백 · 부호를 뺀 이름이 같으면 1, 한쪽이 다른 쪽을 포함하면 0.6~0.9(길이가 비슷할수록 높음), 아니면 두 글자 묶음 유사도 × 0.8 |
-| 위치 (주소가 있을 때) | 도로명 + 건물 번호가 같으면 1(12가 120에 걸리지 않음), 구 · 동 · 길 이름이 일부 겹치면 0.4~0.8, 하나도 안 겹치면 0 |
+| 위치 (주소가 있을 때) | 같은 건물이면 1(아래 「같은 건물」), 구 · 동 · 길 이름이 일부 겹치면 0.4~0.8, 하나도 안 겹치면 0 |
 | 위치 (동네 이름만) | 장소 주소 · 지역에 동네 이름이 있으면 0.8(성수동 ↔ 성수1가1동처럼 끝의 숫자 · 가 · 동은 무시), 없으면 0.1 |
 | 위치 (정보 없음) | 0.5 |
 
-- **자동 확인:** 일치도 0.7 이상이고 2등과 0.05 넘게 차이 날 때만. 그래서 이름만 같고 위치를 모르는 체인점(여러 곳)은 확인 필요입니다.
+일치도는 **비슷한 장소를 보여 줄 순서**에만 씁니다. 자동 확인은 아래 규칙으로 정합니다.
+
+- **자동 확인:** 같은 건물이고, 이름이 같은 가게를 가리킬 때만(`SamePlaceNamePolicy`). 아니면 일치도가 높아도 확인 필요입니다.
+
+| 순서 | 같은 건물의 장소 이름 | 처리 |
+| --- | --- | --- |
+| 1 | 공백 · 부호를 빼고 같음 | 확인. 같은 이름이 두 번 등록됐으면 먼저 등록된 곳 |
+| 2 | 이름이 서로 포함되는 곳이 둘 이상 | 확인 필요 (롯데월드몰의 올리브영 두 곳) |
+| 3 | 하나뿐이고, 본문은 브랜드 · 장소는 지점까지 (스타벅스 → 스타벅스 강남점, 올리브영 → 씨제이올리브영 명동점) | 같은 모양의 이름이 다른 건물 3곳 이상에 있으면 확인 |
+| 4 | 하나뿐이고, 본문은 지점까지 · 장소는 브랜드만 (본죽 성수점 → 본죽) | 그 브랜드가 다른 건물 3곳 이상에 있으면 확인 |
+| 5 | 하나뿐이고, 장소 이름 앞에 법인 이름만 더 붙음 (올리브영 명동점 → 씨제이올리브영 명동점) | 확인. 단 다른 건물에도 "…명동점"처럼 끝나는 이름이 있으면 본문에 브랜드가 빠진 것으로 보고 확인 필요 |
+| 6 | 그 밖에 포함되기만 함 (미니 ↔ 블루미니) | 확인 필요 |
+
+  지점 이름은 2~10자이고 "점"으로 끝나되 백화점 · 전문점 등은 뺍니다. 브랜드인지는 목록을 두지 않고 이름 검색으로 이미 가져온 장소로 판단합니다.
+- **같은 건물** (`BuildingAddress`): 도로명 · 본번 · 부번 · 지하 여부가 같고, 두 주소에 모두 있는 시도 · 시군구가 같아야 합니다. 시도 표기(서울 ↔ 서울특별시), 층 · 호수, 띄어쓰기(`논현로508`, `테헤란로 4길 12`)는 맞춰서 비교합니다.
+
+| 후보의 주소 | 처리 |
+| --- | --- |
+| 도로명 · 번호 · 지역이 모두 같음 | 자동 확인 가능 |
+| 도로명 · 번호 · 부번 · 지하 여부 · 지역 중 하나라도 다름 | 확인 필요 |
+| 도로명 · 번호는 있지만 시도 · 시군구가 둘 다 없음 (`연무장길 12`) | 같은 도로명 · 번호가 다른 도시에도 있어 바로 확인하지 않음. 아래 주소 조회로 건물이 하나로 정해지면 다시 맞춤 |
+| 시도 · 시군구 중 하나만 있음 (`강남구 논현로 508`) | 있는 것만 비교 |
+| 지번, 시도 · 시군구가 빠진 도로명주소 | 행안부 주소 조회(5.3.6)가 돌려준 도로명주소로 건물을 찾아 한 번 더 맞춤. 물어본 주소와 같은 건물인지 확인된 결과만 씀(`GeocodeResult.sameAddress`) |
+| 도로명까지, 시군구까지, 동네 이름만, 주소 없음 | 확인 필요. 건물을 알 수 없음 |
+
 - **확인 필요:** `matchedPlace`는 null, 일치도 0.5 이상인 장소를 최대 3곳 `alternatives`로(가장 비슷한 곳이 맨 앞).
-- 검색 대상은 공개(`visibility = 'PUBLIC'`) · 삭제되지 않은 장소이고, 공백을 뺀 이름이 서로 포함되는 곳입니다(2자 이상). 인덱스 없이 훑으므로 장소가 수십만 곳이 되면 pg_trgm 인덱스를 검토합니다.
+- **중복** (`CandidateDeduplicationPolicy`): 둘 다 확인됐으면 같은 장소일 때, 아니면 이름이 같고 뒤에 나온 후보에 주소가 없거나(동네가 다르면 제외) 주소가 같을 때. 중복은 목록에서 빠지므로 이름이 같아도 주소가 다른 지점은 남깁니다.
+- 검색 대상은 공개(`visibility = 'PUBLIC'`) · 삭제되지 않은 장소이고, **같은 건물의 장소 전부**(최대 300곳)와 공백을 뺀 이름이 서로 포함되는 곳(2자 이상, 20곳)입니다. 지점이 많은 브랜드는 이름 검색 20곳 안에 정답이 없을 때가 많아 건물을 먼저 봅니다. 브랜드 판단(위 3 · 4)이 이름 검색 20곳을 근거로 하므로, 검색 SQL을 바꿀 때는 구성과 순서가 같은지 확인합니다.
 
 #### 5.3.6 주소 → 좌표 (`JusoGeocodeAdapter`)
 

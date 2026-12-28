@@ -37,4 +37,19 @@ class PlaceSearchServiceTest {
         service.searchByName("카 페", 1_000);
         verify(port).findByNameKey("카페", PlaceSearchService.MAX_LIMIT);
     }
+
+    @Test
+    @DisplayName("주소가 비었거나 limit이 1보다 작으면 조회하지 않음, limit은 최대값으로 줄임")
+    void byRoadAddress() {
+        PlaceSearchQueryPort port = mock(PlaceSearchQueryPort.class);
+        PlaceSearchService service = new PlaceSearchService(port);
+
+        assertThat(service.searchByRoadAddress(" ", 5)).isEmpty();
+        assertThat(service.searchByRoadAddress(null, 5)).isEmpty();
+        assertThat(service.searchByRoadAddress("서울특별시 성동구 연무장길 12", 0)).isEmpty();
+        verify(port, never()).findByAddress(anyString(), anyInt());
+
+        service.searchByRoadAddress(" 서울특별시 성동구 연무장길 12", 1_000);
+        verify(port).findByAddress("서울특별시 성동구 연무장길 12", PlaceSearchService.MAX_BUILDING_LIMIT);
+    }
 }

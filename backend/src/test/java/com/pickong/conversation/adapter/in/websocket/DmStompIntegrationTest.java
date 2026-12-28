@@ -169,7 +169,7 @@ class DmStompIntegrationTest {
         Map<String, Object> error = me.nextError();
         assertThat(error).containsEntry("status", 404).containsEntry("code", "CONVERSATION_NOT_FOUND")
                 .containsEntry("clientMessageId", clientMessageId);
-        assertThat(error.get("message")).isEqualTo("대화를 찾을 수 없어요.");
+        assertThat(error.get("message")).isEqualTo("대화를 찾을 수 없습니다.");
 
         me.session.send("/app/dm.send", sendBody(conversation, UUID.randomUUID().toString(), "   "));
         assertThat(me.nextError()).containsEntry("code", "EMPTY_MESSAGE");

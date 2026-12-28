@@ -1,6 +1,6 @@
-import type { AddressSearchResult, MapPlace, Place, PlaceCluster, PlaceDetail, PlacesInBounds, SavedPlace, SavedPlacePhoto, SavedPlaceSubmissionStatus } from "../model";
+import type { AddressSearchResult, MapPlace, Place, PlaceCluster, PlaceCandidate, PlaceDetail, PlacesInBounds, SavedPlace, SavedPlacePhoto, SavedPlaceSubmissionStatus } from "../model";
 import { normalizeSavedPinColors, normalizeSystemPinColors, type PinColors } from "../pinColors";
-import type { AddressSearchDto, PinColorsDto, PlaceClusterDto, PlaceDetailDto, PlaceDto, PlacesInBoundsDto, PublicMapPlaceDto, SavedPlaceDto, SavedPlacePhotoDto } from "./dto";
+import type { AddressSearchDto, PinColorsDto, PlaceClusterDto, PlaceDetailDto, PlaceDto, PlacesInBoundsDto, PublicMapPlaceDto, RepresentativePlacesDto, SavedPlaceDto, SavedPlacePhotoDto } from "./dto";
 
 export const toPlace = (dto: PlaceDto): Place => ({
   id: dto.id,
@@ -33,6 +33,10 @@ export const toPlacesInBounds = (dto: PlacesInBoundsDto): PlacesInBounds => ({
   places: dto.places.map(toMapPlace),
   clusters: dto.clusters.map(toPlaceCluster),
 });
+
+export const toRepresentativeCells = (dto: RepresentativePlacesDto): PlaceCandidate[][] =>
+  dto.cells.map(({ places }) =>
+    places.map(({ tier, ...place }) => ({ place: toMapPlace({ ...place, sourceType: "SYSTEM" }), tier })));
 
 export const toSavedPlace = (dto: SavedPlaceDto): SavedPlace => ({
   id: dto.id,

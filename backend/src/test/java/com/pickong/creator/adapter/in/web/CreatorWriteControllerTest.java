@@ -1,5 +1,6 @@
 package com.pickong.creator.adapter.in.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -35,6 +36,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.StringHttpMessageConverter;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
@@ -45,7 +48,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import tools.jackson.databind.json.JsonMapper;
 
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({MockitoExtension.class, OutputCaptureExtension.class})
 class CreatorWriteControllerTest {
 
     @Mock CreatorUseCase members;
@@ -118,7 +121,7 @@ class CreatorWriteControllerTest {
     }
 
     @Test
-    void corruptedSnapshotIsASanitizedServerError() throws Exception {
+    void corruptedSnapshotIsASanitizedServerError(CapturedOutput output) throws Exception {
         authenticate(new LoginUser(11L));
         given(members.myStatus(11L)).willThrow(
                 new CreatorDomainException(CreatorDomainException.Reason.INVALID_SNAPSHOT, "internal fixture"));
@@ -126,6 +129,9 @@ class CreatorWriteControllerTest {
                 .andExpect(content().json("""
                         {"status":500,"code":"INTERNAL_SERVER_ERROR","message":"서버 오류가 발생했습니다"}
                         """, JsonCompareMode.STRICT));
+        // 전역 안전망이 아니라 크리에이터 전용 핸들러가 처리해야 원인이 로그에 남음
+        assertThat(output).contains("크리에이터 데이터 무결성 오류 (INVALID_SNAPSHOT)")
+                .doesNotContain("처리되지 않은 예외");
     }
 
     private static void authenticate(Object principal) {

@@ -815,9 +815,9 @@ export async function getFeed(id: Id): Promise<Feed> {
 - 개발 시 mock 서버(localhost:4000)를 띄우고, rewrites 대상과 `API_INTERNAL_URL`을 mock 서버로 지정합니다.
 - `BACKEND_URL`을 설정하면 기존 실제 API와 관리자 인증·장소 CRUD·사진 발급·확인을 Spring Boot로 보냅니다. `API_BASE_URL`이 Mock을 가리키면 구형 `mock-media` 경로는 계속 Mock으로 전달됩니다. 백엔드 오류는 그대로 표시합니다.
 - 기본 모드에서는 관리자 발급·확인·장소 API와 바이너리 PUT, 기존 이미지 GET을 Next rewrites가 Mock으로 전달합니다. Spring에서 발급한 외부 PUT은 브라우저가 저장소로 직접 보냅니다. Next 개발 요청 로그에서 관리자 미디어 PUT 경로만 제외합니다.
-- 기본 회원 지도는 Mock입니다. `BACKEND_URL`과 `MEMBER_MAP_BACKEND=1`을 설정하면 `src/proxy.ts`가 지도 GET, UUID 상세 GET, 장소 검색 GET(`/places/search`, #430)을 실제 API에 연결합니다. 세 경로는 장소 id를 주고받으므로 함께 바뀝니다(검색 결과를 눌러 상세를 엶). 화면과 요청 URL은 동일합니다.
+- 기본 회원 지도는 Mock입니다. `BACKEND_URL`과 `MEMBER_MAP_BACKEND=1`을 설정하면 `src/proxy.ts`가 지도 GET(`/places`, `/places/representatives`), UUID 상세 GET, 장소 검색 GET(`/places/search`, #430)을 실제 API에 연결합니다. 이 경로들은 장소 id를 주고받으므로 함께 바뀝니다(검색 결과를 눌러 상세를 엶). 화면과 요청 URL은 동일합니다.
 - 내 장소 만들기(`POST /places`, #312)는 `GET /places`와 경로가 같아 rewrites로 고를 수 없어서 `src/proxy.ts`가 메서드로 골라 **`BACKEND_URL`만 설정하면** 실제 API로 보냅니다(내 지도 저장 `/saved-places`와 짝). 이때 장소 상세(`GET /places/{UUID}`)는 `MEMBER_MAP_BACKEND=1`이 아니면 Mock이라, 만든 장소의 상세는 Mock에서 404입니다. 같은 이유로 ① 설정 > 직접 등록한 장소는 목록(`GET /me/places`, #506)이 `BACKEND_PATHS`로, 수정(`PATCH /places/{UUID}`, #507)이 `src/proxy.ts`에서 만들기와 같이 **`BACKEND_URL`만 설정하면** 백엔드로 갑니다. 다만 수정 화면은 장소 상세(`GET /places/{UUID}`)를 먼저 불러 `isOwner`를 확인하고 저장 뒤 상세로 이동하므로, 화면 전체 흐름은 `MEMBER_MAP_BACKEND=1`일 때 동작합니다. 삭제(`DELETE /places/{UUID}`, #508)도 수정과 같이 `src/proxy.ts`에서 **`BACKEND_URL`만 설정하면** 백엔드로 갑니다. ② 링크 가져오기의 위치 바로잡기에서 '다른 장소 검색'(`GET /places/search`)은 `MEMBER_MAP_BACKEND=1`이 아니면 Mock이라, 거기서 고른 Mock 장소(`p-momo` 등)를 백엔드 `/saved-places`에 저장하면 400입니다. 분석 결과의 장소(백엔드 UUID)와 지도에서 직접 지정한 장소는 저장됩니다.
-- 지도 표시 범위(#300)의 설정(`/me/map-settings`)과 게시물 장소 층(`GET /feeds/places/in-bounds`)도 `BACKEND_PATHS`에 있어 `BACKEND_URL`만 설정하면 실제 API로 갑니다. SYSTEM 장소 층(`GET /places?system=true`)은 위 회원 지도 규칙(`MEMBER_MAP_BACKEND`)을 따릅니다. 그래서 `MEMBER_MAP_BACKEND`가 없으면 게시물 장소를 눌러 여는 장소 상세(`GET /places/{UUID}`)는 Mock이라 404입니다.
+- 지도 표시 범위(#300)의 설정(`/me/map-settings`)과 게시물 장소 층(`GET /feeds/places/in-bounds`)도 `BACKEND_PATHS`에 있어 `BACKEND_URL`만 설정하면 실제 API로 갑니다. SYSTEM 장소 층(`GET /places/representatives`, `GET /places?system=true`)은 위 회원 지도 규칙(`MEMBER_MAP_BACKEND`)을 따릅니다. 그래서 `MEMBER_MAP_BACKEND`가 없으면 게시물 장소를 눌러 여는 장소 상세(`GET /places/{UUID}`)는 Mock이라 404입니다.
 - 저장 장소(`/saved-places`)와 저장 장소 사진(`/saved-places/{id}/photos/**`)은 `BACKEND_PATHS`에 있어 `BACKEND_URL`만 설정하면 실제 API로 갑니다(#301, `MEMBER_MAP_BACKEND`와 관계없음). 이때 지도 · 검색이 Mock이면 Mock 장소 id를 저장하게 되어 백엔드가 400 · 404로 거절하므로, 실제 장소로 확인할 때는 `MEMBER_MAP_BACKEND=1`을 함께 설정합니다(`.env.local.example`).
 - 컬렉션(`/collections`, `/collections/{id}`, 장소 담기 `/collections/{id}/items`, 순서 바꾸기 `/collections/{id}/items/reorder`, 프로필 `/users/{username}/collections`)은 `BACKEND_PATHS`에 있어 `BACKEND_URL`만 설정하면 실제 API로 갑니다(#146 · #352). 담기는 저장 장소(`/saved-places`, 위)에서 고르므로 같은 백엔드끼리 맞습니다. 판매 자격은 `GET /me/creator`의 `status`가 `APPROVED`인지로 봅니다. DTO는 `entities/collection/api/dto.ts`, 변환은 `mapper.ts`입니다. POST의 `price` 누락·null은 무료이고 PUT의 `price` 누락은 기존 가격을 유지하며 `price: null`만 무료 전환입니다. 응답 `saleStatus`는 `FREE` · `PAUSED` · `ON_SALE`이고, 판매 변경 요청은 `PAUSED` · `ON_SALE`만 보냅니다. mapper는 서버의 `isPurchased`, `purchaseId`, `canPurchase`를 사용합니다. 유료 비소유자의 미리보기·잠긴 장소 수와 표지는 서버 응답을 따릅니다. 목록·상세·프로필 카드 쿼리 키에는 요청 회원 ID를 포함합니다. 판매 버전 목록 · 상세(`/collections/{id}/versions`, `/{versionNo}`, #290 · #291)도 `BACKEND_PATHS`에 있습니다. 소유자 전용이라 화면을 떠나면 캐시를 버립니다(`gcTime: 0`). Mock은 결제 승인이 없어 버전이 새로 생기지 않으므로 서연의 `c-photo`에 예전 판매 버전 두 개를 fixture로 둡니다. 별점(`PUT /collections/{id}/rating`)도 `BACKEND_PATHS`에 있습니다. 카드 · 상세 · 프로필의 `ratingAverage` · `ratingCount` · `salesCount`는 유료 컬렉션만 화면에 보여 주고, 상세 `myRating`은 구매를 유지한 사람만 별점 입력(`CollectionRatingPicker`)으로 고칩니다. 점수가 없으면 "별점 없음", 판매가 0이어도 "판매 0"을 보여 줍니다.
 - [common 5.22](common_blueprint.md#522-유료-컬렉션-판매와-결제-및-구매)의 `/payments/prepare` · `/payments/confirm` · `/me/payments` · `/me/purchases/**` · `/purchases/{purchaseId}/refunds` · `/admin/refunds/**`는 Mixed에서 `BACKEND_PATHS`를 통해 백엔드로 보냅니다. `BACKEND_URL`이 없으면 `API_BASE_URL`이 Real·Mock 목적지를 정합니다. 백엔드 오류를 Mock으로 우회하지 않습니다. 레거시 `POST /collections/{id}/purchase`와 `/payments/orders`는 409 `COLLECTION_PURCHASE_UNAVAILABLE`로 차단합니다. PG 웹훅은 백엔드가 직접 받습니다.
@@ -921,11 +921,12 @@ export async function getFeed(id: Id): Promise<Feed> {
   - 게시물: 사진 선택 화면의 위쪽 미리보기가 정사각형 틀입니다. 사진마다 위치를 맞추고 [다음]을 누르면 `_lib/draft.ts`의 `applyCrops`가 한 장씩 잘라 `DraftPhoto.url · file`을 자른 사진으로 바꾸고 원본 · 위치는 `source`에 남깁니다(사진 선택으로 돌아오면 원본으로 다시 맞춤, 같은 위치면 다시 자르지 않음). 위치를 바꾼 사진은 앞서 올린 기록을 지워 새로 올립니다. 수정의 원래 사진(이미 올린 사진)은 원본이 없어 위치를 바꿀 수 없습니다.
   - 게시물 사진 칸은 피드 카드 · 사진 선택 · 게시 완료 · 프로필 격자 모두 1:1입니다(예전 13:10). 예전에 올린 사진은 원래 비율 그대로라 가운데 기준으로 잘려 보입니다.
   - 프로필 · 그룹 대표 사진: `ProfileImagePicker` · `GroupImagePicker`가 사진을 고르면 `shared/ui/ImageCropSheet`(원형 안내, 자르는 영역은 정사각형)를 띄우고, [완료]를 누르면 자른 파일을 `onPick`으로 넘깁니다. 부르는 쪽(프로필 편집 · 온보딩 · 그룹 만들기 · 채팅방 설정)은 바뀌지 않았습니다.
-- 게시물 항목(#308): 게시물은 **사진 · 텍스트 항목을 순서대로** 나열하고, 장소는 항목마다 0~1개 붙이는 속성입니다(장소로 묶지 않음). 작성 화면은 사진 선택 → 항목 정리 → 본문 · 공개 범위 순서입니다.
+- 게시물 항목(#308): 게시물은 **사진 · 텍스트 항목을 순서대로** 나열하고, 장소는 항목마다 0~1개 붙이는 속성입니다(장소로 묶지 않음). 작성 화면은 사진 선택 → 항목 정리와 본문 · 공개 범위(한 화면, #650) 순서입니다.
   - 요청 `items[]`: 사진 `{ type: "PHOTO", mediaFileId, placeId, caption }`, 텍스트 `{ type: "NOTE", placeId, text }`. 사진 10장 · 텍스트 10개는 따로 셉니다
   - 화면 이름과 API 이름: 본문 = `content`, 한마디(사진마다 쓰는 글) = `caption`, 텍스트(사진 자리에 글이 보이는 항목) = `NOTE`, [사진마다 한마디 쓰기] = `splitContent`
   - 본문 규칙: [사진마다 한마디 쓰기]를 끄면 본문 필수 · 한마디는 보내지 않음(`null`), 켜면 본문 · 한마디 선택이지만 본문 · 한마디 · 텍스트 중 글이 하나는 있어야 합니다. 텍스트 글은 항상 필수, 한마디 · 텍스트는 500자
   - [이전 장소] 드롭다운은 **작성 중인 이 게시물**의 다른 항목에 붙인 장소만 보여 줍니다(메모리에서만 만들고 저장하지 않음, 예전 게시물 장소는 넣지 않음). [이전 한마디 가져오기]는 앞 사진 한마디를 글자만 복사합니다(원본과 연결하지 않음). 판단은 `_lib/draft.ts`의 순수 함수(`sessionPlaces` · `previousCaption` · `publishError` · `toItemInputs`)로 테스트합니다
+  - [장소 없는 사진에 같은 장소 붙이기](#651) 체크박스: 장소 시트를 열어 고른 장소를 **장소가 없는 사진에만** 붙입니다(이미 장소가 있는 사진은 덮어쓰지 않고, 텍스트는 대상이 아님). 한 번 적용하면 체크는 꺼지고, 이후 추가한 사진에는 자동으로 붙이지 않으며 다시 켜서 고르면 다시 적용합니다. 장소 없는 사진이 없으면 비활성입니다. 계산은 `_lib/draft.ts`의 순수 함수(`photosWithoutPlace` · `applyPlaceToEmptyPhotos`)로 테스트합니다
   - 장소 고르기 시트(#604, `posts/_components/PlacePickerSheet.tsx`)는 검색창 아래 ‘내가 찜콩한 장소’(처음 탭, 찜콩한 곳이 없어도) · ‘전체 검색’ 탭을 오가고, 아래에 ‘지도에서 직접 지정’이 늘 보입니다. 찜콩 탭은 지도 탭과 같은 컬렉션 칩(`entities/collection`의 `CollectionChips`, ‘컬렉션 없음’ 칩은 숨김. 칩 줄 끝 버튼으로 시트 안에서 여러 줄로 펼치고, 칩을 고르면 접음: `PickerCollectionChips`)과 검색어로 저장 목록을 거르고(`_lib/placePicker.ts`, + 테스트), 검색어 없이 전체를 볼 때만 위에 최근 사용한 장소(이 게시물의 다른 항목 · 일정 방문 기록)를 보여 주고 아래 목록에서는 뺍니다. 찜콩한 장소는 SYSTEM 장소이거나 내 장소라 게시물 저장(`PlaceLinkUseCase.resolveLinkable`)이 받으므로 백엔드 변경은 없습니다
   - 컬렉션 칩 줄(`CollectionChips`, 지도 탭 · 장소 고르기 공통)은 한 줄일 때 마우스로 끌어서 옆으로 움직이고 놓으면 관성으로 미끄러집니다(#605, `entities/collection/ui/useDragScroll.ts`). 스크롤바를 숨겨 일반 마우스로는 옆으로 갈 방법이 없어서입니다. 마우스만 처리하고(터치 · 트랙패드는 기본 스크롤), 5px 넘게 끌었을 때만 놓은 직후 클릭을 무시하며, 동작 줄이기 설정이면 관성 없이 끌기만 합니다. 속도 · 마찰 계산은 `dragScroll.ts`(+ 테스트)
   - 응답의 `content`는 본문을 비우면 `null`이라 변환에서 빈 문자열로 받고, 목록 한 줄 미리보기는 `previewText`(본문 → 없으면 첫 한마디 · 텍스트)를 씁니다
@@ -938,7 +939,7 @@ export async function getFeed(id: Id): Promise<Feed> {
 - 크기: 저장소 버킷 최대 크기는 1MB(1,048,576바이트, Supabase 버킷 설정, 넘으면 PUT 413)로 압축 목표(`TARGET_BYTES`)와 같습니다. 버킷 크기를 바꾸면 압축 목표도 같이 맞춥니다.
 
 **장소 직접 추가 · 내 장소 만들기 (#312, common '내 장소 만들기'):**
-- `/places/new`: 위에서 검색해 저장하거나, 지도를 움직여 가운데 핀 위치에 **내 장소를 만듭니다**("이 위치에 내 장소 만들기" → `CustomPlaceFlow` → `POST /places`). 만든 장소는 바로 내 지도에 저장되고, 사진 추가 단계(`SavedPlacePhotoStep`, 건너뛰기 가능)를 거쳐 내 지도로 이동합니다. 사진 단계 시트를 닫아도 건너뛰기와 같이 내 지도로 갑니다(입력 화면에 남으면 같은 장소를 다시 만들 수 있어서).
+- `/places/new`: 위에서 검색해 저장하거나, 지도를 움직여 가운데 핀 위치에 **내 장소를 만듭니다**("이 위치에 내 장소 만들기" → `CustomPlaceFlow` → `POST /places`). 만든 장소는 바로 내 지도에 저장되고, 사진 추가 단계(`SavedPlacePhotoStep`, 건너뛰기 가능)를 거쳐 내 지도로 이동합니다. 사진 단계 시트를 닫아도 건너뛰기와 같이 내 지도로 갑니다(입력 화면에 남으면 같은 장소를 다시 만들 수 있어서). 주변 장소 묶음은 화면 줌을 함께 보내 같은 줌에서는 지도를 옮겨도 칸 크기가 같습니다(common 회원 공개 상세의 `zoom`).
 - 내 장소는 항상 비공개라 입력 · 수정 화면에 공개 범위 선택이 없고(`UpdatePlaceInput`에도 없음), 사진 칸도 없습니다(사진은 만든 뒤 저장 장소 사진). 게시물에 올리면 그 게시물의 공개 범위를 따라 다른 회원에게 보입니다(common '내 장소 만들기'). 공개 지도 제보는 내 지도에서 그 장소를 눌러 뜨는 카드에서 시작합니다(#311, #517).
 - `CustomPlaceFlow`는 게시물 작성의 장소 연결(`LinkStep`)과 링크 가져오기의 위치 바로잡기(`FixLocationStep`)도 써서, 거기서 만든 장소도 내 지도에 저장됩니다. `useCreateCustomPlace`는 성공하면 저장 목록을 다시 받습니다.
 - mock `POST /places`도 항상 비공개 · 내 지도 저장 · 백엔드와 같은 오류 코드입니다(`mocks/handlers/myPlace.test.ts`).
@@ -1080,8 +1081,15 @@ app/(main)/map/
     ├── filterSavedPlaces.test.ts
     ├── visitStatus.ts          # 방문 완료 ↔ 가고 싶은 곳 전환 (순수 함수). 장소 카드 · 선택 관리 버튼이 씀
     ├── visitStatus.test.ts
-    ├── savedPinClusters.ts     # 저장 핀 묶기: SYSTEM 핀과 같은 격자 · 줌 기준, 화면 밖 핀 빼기 (순수 함수, #437)
-    └── savedPinClusters.test.ts
+    ├── representatives.ts      # 줌 12~16: 칸마다 받은 후보를 그릴 순서로 늘어놓기, 보이던 장소 유지 (순수 함수)
+    ├── representatives.test.ts
+    ├── poiLayer.ts             # SYSTEM 장소를 작은 아이콘으로: 후보 → 자리 → 마커 (순수 함수)
+    ├── poiLayout.ts            # 픽셀 좌표에서 아이콘 · 이름표 자리 정하기, 겹침 처리 (순수 함수)
+    ├── poiDensity.ts           # 줌별 아이콘 간격
+    ├── mapControls.ts          # 지도 위 버튼이 차지하는 자리 (이름표가 피할 곳)
+    ├── savedPinClusters.ts     # 저장 핀 묶기: SYSTEM 대표 장소와 같은 격자 · 줌 기준, 화면 밖 핀 빼기 (순수 함수, #437)
+    ├── savedPinClusters.test.ts
+    └── representativeEval.test.ts  # 대표 장소 API 대조 · 측정 (환경변수가 있을 때만 실행, backend/scripts/map-eval/README.md)
 
 shared/map/
 ├── index.ts                    # Map, MapMarker, MarkerCluster, LatLng, Bounds만 export
@@ -1097,10 +1105,30 @@ shared/map/
 
 **흐름:** 필터는 URL에 있으므로 서버가 처음부터 필터된 결과를 그릴 수 있고, 링크를 공유해도 같은 화면이 열립니다. 1차에는 저장 장소 수가 적으므로 전부 불러오고, 많아지면 `savedPlaceQueries.inBounds(bounds)`(지도 화면 범위 조회, 기획서 8.1)로 바꿉니다. 이때 바뀌는 곳은 `MyMap.tsx`와 `entities/place/api`뿐입니다.
 
-**저장 핀 묶기 (#437):** 저장 장소는 모두 받아 오지만 지도에는 화면 안(SYSTEM 조회와 같이 `quantizePlaceBounds`로 넓힌 범위)의 핀만 올리고, SYSTEM 핀과 같은 기준으로 묶습니다(`map/_lib/savedPinClusters.ts`, 순수 함수).
-- 격자: 백엔드 `MapGridPolicy.cellSize`와 같은 식(긴 변 최대 10칸, 칸 크기는 2의 거듭제곱, 위도는 메르카토르)으로 `floor(lng / 칸)` · `floor(메르카토르 위도 / 칸)`마다 묶습니다. 한 칸에 1곳이면 낱개 핀입니다.
+**SYSTEM 대표 장소:** 줌 11 이하는 숨기고, 12~16은 격자 칸마다 실제 장소 한 곳까지, 17 이상은 칸과 관계없이 받은 장소를 모두 후보로 두고 겹치지 않는 만큼 그립니다(`systemPlaceView`). 두 조회를 `useSystemPlaces` 하나로 두어, 줌이 16↔17로 바뀔 때도 새 결과가 올 때까지 이전 장소가 남습니다.
+- 고르기(`orderCandidates`): 서버가 칸마다 후보 최대 5곳을 순서대로 줍니다(common 5.32). 저장 · 게시물 핀으로 그리는 장소를 뺀 뒤 ① 화면 안의 가장 높은 등급 후보 중 이미 보이던 곳 ② 화면 안에서 가장 앞선 후보 ③ 화면 안에 없으면 가장 앞선 후보(화면 바로 밖) 순서로 늘어놓고, 자리가 겹치지 않는 첫 후보를 그립니다. 등급이 더 높은 후보가 화면에 들어오면 보이던 곳을 유지하지 않습니다.
+- 기억하는 장소는 바로 앞 화면에서 그린 것뿐입니다. 저장 · 게시물 핀으로 그린 장소도 넣어, 저장을 취소하면 그동안 대신 보이던 장소보다 먼저 돌아옵니다. 카테고리 · 표시 범위(컬렉션 선택 포함) · 검색에서 고른 장소가 바뀌면 비웁니다. 저장 · 저장 취소 · 게시물 변경은 그 장소가 든 칸만 다시 고릅니다. 불러오는 동안(`isFetching`)에는 기억을 바꾸지 않습니다.
+- 대표는 복합 건물로 묶지 않습니다(`groupComplexBuildings`의 `keepSingle`). 줌 17 이상의 건물 핀 · 개수 배지 · 목록은 그대로입니다.
+- 검색에서 고른 장소는 표시 범위 · 줌과 관계없이 그립니다. 저장한 곳인데 필터로 빠졌으면 저장 핀으로 더합니다(`withPickedPlace`).
+- 화면 전체의 마커 수 제한과 이름표 겹침 처리는 칸 크기(`mapGridZoom` · 서버 `MapGridPolicy`)와 섞지 않고 고른 뒤의 별도 단계로 둡니다(아래).
+
+**SYSTEM 장소의 작은 아이콘과 겹침 처리:** 배경 지도에 섞이는 작은 아이콘과 이름으로 그리고, 서로 · 저장 · 게시물 마커와 겹치지 않게 합니다.
+- 모습: `MapMarker`의 tone `symbol`(15px 아이콘, 배경 없는 12px 이름, 흰 외곽선, 누르는 영역 32px). 이 tone을 쓰는 화면만 바뀌고 다른 지도 화면은 그대로입니다. 색은 핀 색 토큰과 짝인 `--color-poi-*`(아이콘) · `--color-poi-title-*`(이름, 한 톤 진함)라 회원의 핀 색 설정을 같은 계열로 따라갑니다. 고른 장소는 기존 큰 원으로 그립니다. 줌 17 이상의 복합 건물은 안의 장소 한 곳을 이름으로 쓰고("그래커피 +2", 보이던 장소 우선) 누르면 지금처럼 목록을 엽니다.
+- 우선순위: 고른 장소 → 검색에서 고른 장소 → 저장 장소 · 묶음 → 게시물 장소 → SYSTEM. 앞의 넷은 늘 그리고 자리를 먼저 차지하며, SYSTEM만 비켜 갑니다.
+- 자리 정하기(`layoutPois`): 아이콘을 먼저 놓고(보이던 곳 → 칸 번호를 섞은 순서), 겹치면 같은 칸의 다음 후보, 모두 겹치면 그리지 않습니다. 그다음 이름표를 보이던 자리 → 오른쪽 → 왼쪽 → 위 → 아래로 시도하고, 모두 겹치거나 화면 끝 · 버튼에 걸리면 아이콘만 둡니다. 결과를 다시 넣어 계산하면 같은 결과가 나와야 합니다(화면이 렌더 중 상태로 기억하므로).
+- 밀도: 개수를 정하지 않고 아이콘 사이의 최소 간격을 줌마다 둡니다(`poiDensity.ts`). 다음 줌의 간격은 두 배를 넘지 않아야 확대할 때 보이던 장소가 남습니다.
+- 이름 글자: 12px 600, 약 1.5px의 부드러운 흰 외곽선. 모바일에서 읽히는 것을 우선해 정했습니다(배경 상자 · 그림자 없음). 크기 · 굵기 · 최대 폭 · 외곽선은 `markerSize.ts`의 `SYMBOL_TITLE` 한 곳에 두어 그리기 · 글자 폭 재기 · 겹침 계산이 같은 값을 씁니다. 앱 글꼴에는 600이 없어 지도 이름표용 `--font-map-label`을 따로 선언합니다(`app/layout.tsx`, 글꼴 파일은 앱 글꼴과 같음).
+- 계산 시점: 지도가 멈췄을 때(idle)와 글꼴이 도착했을 때(`useLabelWidth`)만입니다. 새 범위의 장소를 받는 동안에는 이전 자리를 유지합니다. 한 변이 15km를 넘어 조회하지 않는 범위에서는 비우고(고른 장소 · 저장 핀은 유지), 범위 안으로 돌아오면 다시 조회합니다.
+- 북쪽이 위인 지도를 전제로 합니다. 네이버 배경 지도의 이름표 위치는 SDK가 알려 주지 않아 피하지 못합니다.
+
+**마커 기준점:** 마커의 크기와 기준점은 아이콘만으로 정합니다(`shared/map/naver/markerSize.ts`의 `markerIconBox`). 점 · 원은 가운데, 핀은 아래 끝이 좌표에 옵니다. 이름표는 그 크기 밖으로 넘치게 그려, 이름 길이나 이름표 유무로 위치가 달라지지 않게 합니다.
+
+**저장 핀 묶기 (#437):** 저장 장소는 모두 받아 오지만 지도에는 화면 안(SYSTEM 조회와 같이 `quantizePlaceBounds`로 넓힌 범위)의 핀만 올리고, SYSTEM 대표 장소와 같은 칸으로 묶습니다(`map/_lib/savedPinClusters.ts`, 순수 함수).
+- 격자: 백엔드 `MapGridPolicy.cellSizeAtZoom`과 같은 식(칸 크기 `2^(6-줌)`도, 위도는 메르카토르)으로 `floor(lng / 칸)` · `floor(메르카토르 위도 / 칸)`마다 묶습니다. 한 칸에 1곳이면 낱개 핀입니다. 줌은 `shared/map`의 `mapGridZoom`으로 맞춘 정수이고, SYSTEM 조회에도 같은 값을 `zoom`으로 보냅니다.
+- 화면 가장자리: 범위에 걸친 칸은 화면 밖 부분까지 셉니다(백엔드 `MapCells`와 같음). 지도를 옮겨도 같은 칸의 개수와 위치가 바뀌지 않습니다.
+- 겹침: 같은 장소(id)는 내 저장 → 게시물 → SYSTEM 순서로 한 번만 그립니다(`nearbyToShow.ts`). SYSTEM 대표 후보에서도 저장한 장소를 뺍니다.
 - 줌: 17 이상은 모두 낱개 핀, 16 이하는 격자 묶음입니다. SYSTEM 핀은 11 이하에서 숨기지만 저장 핀은 사라지면 안 되므로 같은 격자로 계속 묶습니다.
-- 묶음은 저장 핀(가고 싶은 곳) 색 숫자 원(`saved-cluster:` id)으로 SYSTEM 묶음(진한 회색)과 구분합니다. 누르면 SYSTEM 묶음처럼 그 범위로 확대하고, 확대해도 나뉘지 않으면(`isStackedCluster`) `SavedClusterSheet` 목록을 엽니다. 선택한 핀은 묶지 않습니다.
+- 묶음은 저장 핀(가고 싶은 곳) 색 숫자 원(`saved-cluster:` id)입니다. 누르면 그 범위로 확대하고, 확대해도 나뉘지 않으면(`isStackedCluster`) `SavedClusterSheet` 목록을 엽니다. 선택한 핀은 묶지 않습니다.
 - 낱개 저장 핀은 크기 · 색(방문 상태별 저장 핀 색)을 그대로 두고, 원 안에 장소 카테고리 아이콘(`savedPinIcon`, SYSTEM 핀과 같은 아이콘)을 그립니다. 기타 · 모르는 카테고리는 기타 아이콘이 핀 모양이라 아이콘 없이 빈 원입니다. 숫자는 묶음 핀에만 쓰고, 저장 순서 번호는 보여 주지 않습니다(#490). 지도에는 `MapMarker.icon`으로 넘기고, 핀 색 설정의 미리 보기도 같은 모습입니다.
 - 이유: 네이버 지도는 마커가 많을수록 마커를 떼고 붙이는 비용이 커져, 저장 장소가 많으면(시드 회원 1,523곳) '내 장소만' 검색 · 축소가 1초 넘게 멈췄습니다(#436).
 
@@ -1378,7 +1406,7 @@ Vitest로 API·DTO·변경 필드·사진 재시도·권한·캐시를 검증합
 | `/explore` | 탐색 | 공개 | Server + 버튼(Client) | 껍데기 |
 | `/search` | 통합 검색: 게시물 · 사용자 · 컬렉션 탭(장소 탭 없음. 장소는 지도에서 검색). 주소는 `?tab=&q=`(규칙 15, `tab`은 `post` · `user` · `collection`). `tab`은 원래 탭, `q`는 입력 그대로(`@` 포함)이고, 보이는 탭은 `q`로 정함: 맨 앞이 `@`면 사용자 탭, `@`를 지우면 원래 탭으로. 서버에는 `@`를 떼고 보내고 `@`만 있으면 검색하지 않음. `@`로 찾는 중에 게시물 · 컬렉션 탭을 누르면 `@`를 떼고 그 탭으로. 규칙은 `search/_lib/searchQuery.ts`(#371). 계약은 common 5.20 | 로그인 | Client | 백엔드 연동(#371 · #372). 호출은 엔티티의 `search`(`userApi` · `postApi` · `collectionApi`), mock은 오타 · 초성 없이 포함 검색만(common 5.20) |
 | `/map` | 나만의 지도 | 로그인 | Server prefetch + 지도(Client) | 껍데기 |
-| `/posts/new` | 게시물 작성. 이 기기에서 처음이면 화면마다 그 자리들을 점과 선으로 함께 비춤. 사진 고르기, 이어서 한마디와 장소, 이어서 본문 · 공개 범위 · 미리보기 · 게시하기. 어두운 곳을 누르면 그 화면은 지나고, 안내를 닫지 않은 채 다음 화면으로 가면 그 화면 안내를 보여 줌. 이전 화면으로 돌아가도 지난 안내는 다시 열지 않음. 마지막까지 보면 `pickong:post-guide-3`에 남김. 수정 화면에는 나오지 않음 | 로그인 | 폼(Client) | 껍데기 |
+| `/posts/new` | 게시물 작성. 이 기기에서 처음이면 화면마다 그 자리들을 점과 선으로 함께 비춤. 사진 고르기, 이어서 항목 정리와 본문 · 공개 범위 · 미리보기 · 게시하기(한 화면, #650). 어두운 곳을 누르면 그 화면은 지나고, 안내를 닫지 않은 채 다음 화면으로 가면 그 화면 안내를 보여 줌. 이전 화면으로 돌아가도 지난 안내는 다시 열지 않음. 마지막까지 보면 `pickong:post-guide-3`에 남김. 수정 화면에는 나오지 않음 | 로그인 | 폼(Client) | 껍데기 |
 | `/posts/[postId]/edit` | 게시물 수정 (내 글만, #327) | 로그인 · 작성자 | 폼(Client, 작성 화면 재사용) | 연동 |
 | `/posts/[postId]` | 게시물 상세. 댓글 시트의 댓글마다 오른쪽 위 ⋯ 메뉴: 내 댓글은 수정 · 삭제(이름 옆에서 한 번 더 확인), 남의 댓글은 신고(`ReportSheet`), 삭제된 댓글은 메뉴 없음. `?comment=댓글id`(알림, #319)면 댓글 시트를 열고 그 댓글(답글이면 원래 댓글과 함께)을 맨 위에 강조 (`useCommentThread`) | 공개 | Server + 좋아요·댓글(Client) | 껍데기 |
 | `/places/[placeId]` | 장소 상세 | 공개 | Server + 찜·지도(Client) | 껍데기 |

@@ -1,12 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LatLng, LatLngBounds } from "@/shared/lib/geo";
-import { isPlaceBoundsQueryAllowed, placeBoundsCacheKey, quantizePlaceBounds } from "../boundsQuery";
+import { boundsQueryView, clusterZoomParam, isPlaceBoundsQueryAllowed, placeBoundsCacheKey, quantizePlaceBounds } from "../boundsQuery";
 import { FILTER_CATEGORIES } from "../categories";
 import { DEFAULT_PIN_COLORS } from "../pinColors";
 import { addressSearchKeyword } from "../addressQuery";
 import { isSearchablePlaceQuery } from "../placeSearchQuery";
 import { roundSearchCenter } from "../searchCenter";
-import type { PlaceCategory, PlaceCluster, PlacesInBounds } from "../model";
+import type { PlaceCategory, PlaceCluster, PlacesInBounds, SystemPlaces } from "../model";
 import { addressApi, mapCategoryApi, pinColorApi, placeApi, savedPlaceApi, type SavePlacesInput, type UpdateSavedPlacesInput } from "./placeApi";
 
 export const placeKeys = {
@@ -17,10 +17,10 @@ export const placeKeys = {
   addressSearch: (keyword: string) => ["addresses", "search", keyword] as const,
   bounds: () => [...placeKeys.all, "bounds"] as const,
   clusters: () => [...placeKeys.all, "cluster"] as const,
-  inBounds: (key: string, category: PlaceCategory | null, options: PlaceBoundsOptions = {}) =>
-    [...placeKeys.bounds(), key, category, options.system ?? null, options.cluster ?? true] as const,
-  inCluster: (id: string, category: PlaceCategory | null, system: boolean | null = null) =>
-    [...placeKeys.clusters(), id, category, system] as const,
+  inBounds: (key: string, category: PlaceCategory | null, zoom?: number) => [...placeKeys.bounds(), key, category, zoom ?? null] as const,
+  /** 내 지도의 SYSTEM 장소. zoom이 null이면 모든 장소, 아니면 그 줌 격자의 대표 후보 */
+  system: (key: string, category: PlaceCategory | null, zoom: number | null) => [...placeKeys.bounds(), "system", key, category, zoom] as const,
+  inCluster: (id: string, category: PlaceCategory | null) => [...placeKeys.clusters(), id, category] as const,
   saved: () => ["saved-places"] as const,
   mapCategories: () => ["me", "map-categories"] as const,
   pinColors: () => ["me", "pin-colors"] as const,
@@ -55,62 +55,79 @@ export function useSavePinColors() {
 export const useSavedPlaces = (enabled = true, refetchOnMount?: "always") =>
   useQuery({ queryKey: placeKeys.saved(), queryFn: savedPlaceApi.list, enabled, refetchOnMount });
 
-/**
- * 지도 범위 조회 옵션.
- * - system: true면 출처가 SYSTEM인 장소만, false면 SYSTEM이 아닌 장소만. 없으면 전체
- * - cluster: false면 묶지 않고 장소만 돌려받습니다 (서버 최대 500곳). 기본은 묶음
- */
-export interface PlaceBoundsOptions {
-  system?: boolean;
-  cluster?: boolean;
-}
-
 const NO_PLACES: PlacesInBounds = { places: [], clusters: [] };
+const NO_SYSTEM_PLACES: SystemPlaces = { representative: false, cells: [] };
 const categoryFilter = (category: PlaceCategory | "ALL") => (category === "ALL" ? null : category);
 
 /**
- * 지도 범위 안의 장소와 묶음.
+ * 조회할 지도 범위.
  * - 소수 셋째 자리(~100m)로 넓혀 동일·근접 영역은 캐시·중복 요청을 막습니다.
- * - AbortSignal로 이전 요청을 취소해, 빠른 이동 시 늦은 응답이 최신 목록을 덮지 않습니다.
- * - 가로·세로 15km를 넘는 광역은 조회하지 않습니다.
- * - 새 범위를 불러오는 동안에는 이전 결과를 잠시 유지합니다.
+ * - 가로·세로 15km를 넘는 광역은 조회하지 않습니다(null).
+ */
+function boundsToQuery(bounds: LatLngBounds | null) {
+  const quantized = bounds && isPlaceBoundsQueryAllowed(bounds) ? quantizePlaceBounds(bounds) : null;
+  return { quantized, key: quantized ? placeBoundsCacheKey(quantized) : "none" };
+}
+
+/** 지도 조회 공통: 새 범위를 불러오는 동안에는 이전 결과를 잠시 유지합니다. */
+const MAP_QUERY = { placeholderData: keepPreviousData, staleTime: 60_000, refetchOnWindowFocus: true } as const;
+
+/**
+ * 지도 범위 안의 장소와 묶음.
+ * AbortSignal로 이전 요청을 취소해, 빠른 이동 시 늦은 응답이 최신 목록을 덮지 않습니다.
+ * zoom: 묶는 칸 크기를 정하는 화면 줌(shared/map의 mapGridZoom). 없으면 서버가 범위 크기로 정합니다.
  */
 export function usePlacesInBounds(
   bounds: LatLngBounds | null,
   category: PlaceCategory | "ALL" = "ALL",
-  options: PlaceBoundsOptions = {},
+  options: { zoom?: number } = {},
 ) {
-  const allowed = !!bounds && isPlaceBoundsQueryAllowed(bounds);
-  const quantized = allowed && bounds ? quantizePlaceBounds(bounds) : null;
-  const key = quantized ? placeBoundsCacheKey(quantized) : "";
-  const filter = { category: categoryFilter(category), system: options.system };
+  const { quantized, key } = boundsToQuery(bounds);
+  const zoom = clusterZoomParam(options.zoom);
+  const filter = { category: categoryFilter(category) };
   const result = useQuery({
-    queryKey: placeKeys.inBounds(key || "none", filter.category, options),
-    queryFn: async ({ signal }): Promise<PlacesInBounds> =>
-      options.cluster === false
-        ? { places: await placeApi.listInBounds(quantized!, filter, signal), clusters: [] }
-        : placeApi.inBounds(quantized!, filter, signal),
+    ...MAP_QUERY,
+    queryKey: placeKeys.inBounds(key, filter.category, zoom),
+    queryFn: ({ signal }) => placeApi.inBounds(quantized!, { ...filter, zoom }, signal),
     enabled: !!quantized,
-    placeholderData: keepPreviousData,
-    staleTime: 60_000,
-    refetchOnWindowFocus: true,
   });
   // 광역·미준비 구간에서는 이전 동네 핀을 그대로 두지 않습니다.
-  if (!quantized) {
-    return { ...result, data: NO_PLACES };
-  }
-  return { ...result, data: result.data ?? NO_PLACES };
+  return boundsQueryView(result, !!quantized, NO_PLACES);
 }
 
-/** 한 묶음에 든 장소 목록. 묶음을 열었을 때만 조회합니다. system은 묶음을 만들 때와 같은 출처 조건입니다. */
-export function usePlacesInCluster(
-  cluster: PlaceCluster | null,
-  category: PlaceCategory | "ALL" = "ALL",
-  system?: boolean,
+/**
+ * 내 지도에 그릴 SYSTEM 장소. 내가 저장한 장소는 저장 핀으로 그리므로 뺍니다.
+ * - representativeZoom을 주면 그 줌(shared/map의 mapGridZoom)의 격자 칸마다 대표 후보
+ * - null이면 범위 안의 모든 장소. 서버가 이름순 500곳까지만 돌려주므로 빽빽한 곳은 일부가 빠질 수 있습니다
+ * 두 방식을 한 조회로 두어, 줌이 바뀌어 방식이 달라질 때도 새 결과가 올 때까지 이전 장소를 그대로 보여 줍니다.
+ */
+export function useSystemPlaces(
+  bounds: LatLngBounds | null,
+  category: PlaceCategory | "ALL",
+  representativeZoom: number | null,
 ) {
-  const filter = { category: categoryFilter(category), system };
+  const { quantized, key } = boundsToQuery(bounds);
+  const filter = { category: categoryFilter(category) };
+  const result = useQuery({
+    ...MAP_QUERY,
+    queryKey: placeKeys.system(key, filter.category, representativeZoom),
+    queryFn: async ({ signal }): Promise<SystemPlaces> => {
+      if (representativeZoom !== null) {
+        return { representative: true, cells: await placeApi.representatives(quantized!, { ...filter, zoom: representativeZoom }, signal) };
+      }
+      const places = await placeApi.listInBounds(quantized!, { ...filter, system: true, excludeSaved: true }, signal);
+      return { representative: false, cells: places.map((place) => [{ place, tier: 1 }]) };
+    },
+    enabled: !!quantized,
+  });
+  return boundsQueryView(result, !!quantized, NO_SYSTEM_PLACES);
+}
+
+/** 한 묶음에 든 장소 목록. 묶음을 열었을 때만 조회합니다. */
+export function usePlacesInCluster(cluster: PlaceCluster | null, category: PlaceCategory | "ALL" = "ALL") {
+  const filter = { category: categoryFilter(category) };
   return useQuery({
-    queryKey: placeKeys.inCluster(cluster?.id ?? "none", filter.category, system ?? null),
+    queryKey: placeKeys.inCluster(cluster?.id ?? "none", filter.category),
     queryFn: ({ signal }) => placeApi.listInBounds(cluster!.bounds, filter, signal),
     enabled: !!cluster,
     staleTime: 60_000,

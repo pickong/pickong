@@ -1,5 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
-import { isPlaceBoundsQueryAllowed, placeBoundsCacheKey, quantizePlaceBounds, type PlaceCategory } from "@/entities/place";
+import { boundsQueryView, isPlaceBoundsQueryAllowed, placeBoundsCacheKey, quantizePlaceBounds, type PlaceCategory } from "@/entities/place";
 import type { LatLngBounds } from "@/shared/lib/geo";
 import type { FeedPlace, Post, PostComment } from "../model";
 import {
@@ -72,7 +72,7 @@ export function useFeedPlacesInBounds(bounds: LatLngBounds | null, category: Pla
     refetchOnWindowFocus: true,
   });
   // 광역 · 꺼진 구간에서는 이전 동네 핀을 그대로 두지 않습니다.
-  return { ...result, data: quantized ? (result.data ?? NO_FEED_PLACES) : NO_FEED_PLACES };
+  return boundsQueryView(result, !!quantized, NO_FEED_PLACES);
 }
 
 export const usePost = (id: string) => useQuery({ queryKey: postKeys.detail(id), queryFn: () => postApi.get(id) });

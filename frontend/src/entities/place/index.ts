@@ -5,6 +5,7 @@ export type {
   Place,
   AddressMatch,
   AddressSearchResult,
+  PlaceCandidate,
   PlaceCategory,
   PlaceCluster,
   PlaceDetail,
@@ -13,6 +14,7 @@ export type {
   SavedPlacePhoto,
   SavedPlaceSourceType,
   SaveResult,
+  SystemPlaces,
   VisitStatus,
 } from "./model";
 export { isPublicMapPlace } from "./model";
@@ -49,6 +51,7 @@ export {
 export { formatHours, openStateAt, type OpenState } from "./businessHours";
 export { formatClusterCount, isStackedCluster } from "./cluster";
 export {
+  boundsQueryView,
   isPlaceBoundsQueryAllowed,
   MAX_PLACE_BOUNDS_SPAN_METERS,
   PLACE_BOUNDS_KEY_DIGITS,
@@ -71,6 +74,7 @@ export {
   usePlaceSearch,
   useSavedPlaces,
   useSaveMapCategories,
+  useSystemPlaces,
   usePinColors,
   useSavePinColors,
   useSavePlaces,

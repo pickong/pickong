@@ -111,6 +111,20 @@ class JusoGeocodeAdapterTest {
         assertThat(adapter("k", "k").geocode("서울 강남구 테헤란로1길 42").status()).isEqualTo(Status.NOT_FOUND);
     }
 
+    @Test
+    @DisplayName("지번주소: 결과의 지번이 물어본 지번과 같을 때만 같은 주소로 표시하고, 다르면 좌표만 돌려줌")
+    void lotAddress() {
+        searchResponse = search(1, juso("서울특별시 성동구 연무장길 12", "성동구", "연무장길", "0", "12", "0")
+                .replace("\"bdNm\"", "\"jibunAddr\":\"서울특별시 성동구 성수동2가 300-1 온유빌딩\",\"bdNm\""));
+        coordResponse = coord("958384.84", "1944091.37");
+
+        assertThat(adapter("k", "k").geocode("서울 성동구 성수동2가 300-1").sameAddress()).isTrue();
+
+        GeocodeResult other = adapter("k", "k").geocode("서울 성동구 성수동2가 300-12");
+        assertThat(other.status()).isEqualTo(Status.FOUND);
+        assertThat(other.sameAddress()).isFalse();
+    }
+
     // ---- 도우미 ----
 
     private JusoGeocodeAdapter adapter(String searchKey, String coordKey) {

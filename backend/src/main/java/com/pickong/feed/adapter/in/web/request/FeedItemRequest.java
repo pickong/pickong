@@ -20,12 +20,12 @@ import jakarta.validation.constraints.Positive;
  * @param text        텍스트만: 텍스트 내용 (필수, 도메인이 확인)
  */
 public record FeedItemRequest(
-        @NotNull(message = "항목 종류(PHOTO · NOTE)가 비어 있어요.")
+        @NotNull(message = "항목 종류(PHOTO · NOTE)가 비어 있습니다.")
         FeedItemType type,
-        @Positive(message = "사진 id가 올바르지 않아요.")
+        @Positive(message = "사진 id가 올바르지 않습니다.")
         Long mediaFileId,
         @Pattern(regexp = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-                message = "장소 id 형식이 올바르지 않아요.")
+                message = "장소 id 형식이 올바르지 않습니다.")
         String placeId,
         String caption,
         String text) {

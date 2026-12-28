@@ -48,6 +48,19 @@ export function cellSize({ west, south, east, north }: Bounds): number {
   return 2 ** Math.ceil(Math.log2(cell));
 }
 
+/** 줌으로 칸 크기를 정할 때 받는 줌과, 그때 긴 변의 최대 칸 수 (백엔드 MapGridPolicy와 같음) */
+export const MIN_ZOOM = 11;
+export const MAX_ZOOM = 21;
+const MAX_CELLS_PER_SIDE_AT_ZOOM = 64;
+
+/** 묶는 칸의 크기. 줌을 받으면 줌으로 정하고, 범위가 그 줌의 화면보다 훨씬 넓거나 줌이 없으면 범위로 정합니다. */
+export function gridCellSize(bounds: Bounds, zoom: number | null): number {
+  if (zoom === null) return cellSize(bounds);
+  const cell = 2 ** (6 - zoom);
+  const longSide = Math.max(bounds.east - bounds.west, mercatorLatitude(bounds.north) - mercatorLatitude(bounds.south));
+  return longSide <= cell * MAX_CELLS_PER_SIDE_AT_ZOOM ? cell : cellSize(bounds);
+}
+
 export const inBounds = (p: MapPoint, b: Bounds) =>
   p.lat >= b.south && p.lat <= b.north && p.lng >= b.west && p.lng <= b.east;
 
@@ -77,12 +90,21 @@ function toCluster(group: MapPoint[]): MapCluster {
   return { lat: lat / group.length, lng: lng / group.length, count: group.length, bounds };
 }
 
-/** 범위 안 장소(이미 범위 · 카테고리로 거른 목록)를 혼자 있는 장소와 묶음으로 나눕니다. */
-export function clusterPlaces<T extends MapPoint>(points: T[], bounds: Bounds): { places: T[]; clusters: MapCluster[] } {
-  let groups = groupBy(points, (p) => `${p.lng},${p.lat}`);
+/** 줌으로 정한 칸을 쓰면 범위에 걸친 칸을 범위 밖까지 전부 세고, 아니면 범위 안만 셉니다 (백엔드 MapCells와 같음). */
+function gridPoints<T extends MapPoint>(all: T[], bounds: Bounds, zoom: number | null, cell: number): T[] {
+  if (zoom === null || cell !== 2 ** (6 - zoom)) return all.filter((p) => inBounds(p, bounds));
+  const x = (lng: number) => Math.floor(lng / cell);
+  const y = (lat: number) => Math.floor(mercatorLatitude(lat) / cell);
+  return all.filter((p) =>
+    x(p.lng) >= x(bounds.west) && x(p.lng) <= x(bounds.east) && y(p.lat) >= y(bounds.south) && y(p.lat) <= y(bounds.north));
+}
+
+/** 장소(범위를 뺀 나머지 조건으로 거른 목록) 중 범위 안을 혼자 있는 장소와 묶음으로 나눕니다. */
+export function clusterPlaces<T extends MapPoint>(all: T[], bounds: Bounds, zoom: number | null = null): { places: T[]; clusters: MapCluster[] } {
+  let groups = groupBy(all.filter((p) => inBounds(p, bounds)), (p) => `${p.lng},${p.lat}`);
   if (groups.length > MAX_SPOTS) {
-    const cell = cellSize(bounds);
-    groups = groupBy(points, (p) => `${Math.floor(p.lng / cell)},${Math.floor(mercatorLatitude(p.lat) / cell)}`);
+    const cell = gridCellSize(bounds, zoom);
+    groups = groupBy(gridPoints(all, bounds, zoom, cell), (p) => `${Math.floor(p.lng / cell)},${Math.floor(mercatorLatitude(p.lat) / cell)}`);
   }
   const places: T[] = [];
   const clusters: MapCluster[] = [];
@@ -91,6 +113,24 @@ export function clusterPlaces<T extends MapPoint>(points: T[], bounds: Bounds): 
     else clusters.push(toCluster(group));
   }
   return { places, clusters };
+}
+
+/** 지도 대표 장소의 칸당 후보 수와 기본 등급 (백엔드 RepresentativeRanking과 같음) */
+const CANDIDATES_PER_CELL = 5;
+const DEFAULT_TIER = 1;
+
+/** 범위에 걸친 칸마다 id 순으로 후보를 고릅니다. 칸은 범위 밖 부분까지 봅니다. 장소가 없는 칸은 빠집니다. */
+export function representativeCells<T extends MapPoint & { id: string }>(all: T[], bounds: Bounds, zoom: number): (T & { tier: number })[][] {
+  const cell = gridCellSize(bounds, zoom);
+  const x = (lng: number) => Math.floor(lng / cell);
+  const y = (lat: number) => Math.floor(mercatorLatitude(lat) / cell);
+  const touching = all.filter((p) =>
+    x(p.lng) >= x(bounds.west) && x(p.lng) <= x(bounds.east) && y(p.lat) >= y(bounds.south) && y(p.lat) <= y(bounds.north));
+  return groupBy(touching, (p) => `${x(p.lng)},${y(p.lat)}`).map((group) =>
+    group
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .slice(0, CANDIDATES_PER_CELL)
+      .map((p) => ({ ...p, tier: DEFAULT_TIER })));
 }
 
 /** 묶지 않은 목록. 백엔드처럼 이름순으로 MAX_LIST곳까지 */

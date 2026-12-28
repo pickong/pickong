@@ -13,6 +13,19 @@ const noto = Noto_Sans_KR({
   display: "swap",
 });
 
+/**
+ * 지도 이름표(NaverMapView의 symbolElement)의 600 굵기. 위 앱 글꼴에는 600이 없어 700으로 그려집니다.
+ * 앱 글꼴에 600을 더하면 다른 화면의 font-semibold 글씨가 얇아지므로 따로 둡니다.
+ * 굵기를 둘 이상 적어야 앱 글꼴과 같은 가변 글꼴 파일을 받습니다(600만 적으면 별도 파일). 700은 쓰지 않습니다.
+ */
+const mapLabel = Noto_Sans_KR({
+  variable: "--font-map-label",
+  weight: ["600", "700"],
+  subsets: ["latin"],
+  display: "swap",
+  preload: false,
+});
+
 /** 기능 제목(내 지도 · 메시지 등) */
 const plex = IBM_Plex_Sans_KR({
   variable: "--font-plex",
@@ -47,7 +60,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // suppressHydrationWarning: 스플래시 인라인 스크립트가 하이드레이션 전에 data-splash를 붙입니다
-    <html lang="ko" className={`${noto.variable} ${plex.variable} ${inter.variable} antialiased`} suppressHydrationWarning>
+    <html lang="ko" className={`${noto.variable} ${plex.variable} ${inter.variable} ${mapLabel.variable} antialiased`} suppressHydrationWarning>
       <body className="bg-fill">
         {/* iOS에서만 입력칸 자동 확대를 막음 (#607). 서버 컴포넌트라 서버 HTML에서 한 번만 실행됩니다 */}
         <script dangerouslySetInnerHTML={{ __html: IOS_VIEWPORT_SCRIPT }} />

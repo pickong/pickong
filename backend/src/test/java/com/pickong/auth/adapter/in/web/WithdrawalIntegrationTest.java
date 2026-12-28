@@ -1,7 +1,6 @@
 package com.pickong.auth.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -242,14 +241,15 @@ class WithdrawalIntegrationTest {
     }
 
     @Test
-    @DisplayName("탈퇴 취소 뒤 세션 발급이 실패하면: 취소는 커밋된 채(ACTIVE) 회원 id와 함께 error 로그를 남기고 오류를 그대로 던진다 (#110 리뷰 ①)")
+    @DisplayName("탈퇴 취소 뒤 세션 발급이 실패하면: 취소는 커밋된 채(ACTIVE) 회원 id와 함께 error 로그를 남기고 500으로 응답한다 (#110 리뷰 ①)")
     void sessionIssueFailureAfterCancelIsLogged(CapturedOutput output) throws Exception {
         withdraw("{\"reason\":\"RARELY_USED\"}").andExpect(status().isNoContent());
         Cookie restore = restoreCookie();
         doThrow(new IllegalStateException("세션 발급 실패 (테스트)")).when(tokenUseCase).issue(me);
 
-        assertThatThrownBy(() -> mvc.perform(post("/api/v1/auth/withdrawal/cancel").servletPath("/api/v1").with(csrf()).cookie(restore)))
-                .hasRootCauseInstanceOf(IllegalStateException.class);
+        mvc.perform(post("/api/v1/auth/withdrawal/cancel").servletPath("/api/v1").with(csrf()).cookie(restore))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value("INTERNAL_SERVER_ERROR"));
 
         assertThat(userRow().get("status")).as("취소는 이미 커밋됨 → 다시 로그인하면 정상 세션").isEqualTo("ACTIVE");
         assertThat(output).contains("탈퇴는 취소됐지만 세션 발급 실패 (회원 " + me + ")");

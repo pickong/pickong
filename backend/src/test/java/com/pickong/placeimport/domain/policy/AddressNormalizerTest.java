@@ -48,4 +48,17 @@ class AddressNormalizerTest {
                 .contains(new RoadAddress("강남구", "테헤란로", true, 123, 0));
         assertThat(AddressNormalizer.roadAddress("서울 성동구 성수동2가 300-1")).isEmpty();
     }
+
+    @Test
+    @DisplayName("같은 지번: 동 · 번지가 같고 적힌 지역이 결과에도 있을 때만")
+    void sameLot() {
+        String result = "서울특별시 성동구 성수동2가 300-1 온유빌딩";
+        assertThat(AddressNormalizer.isSameLot("서울 성동구 성수동2가 300-1", result)).isTrue();
+        assertThat(AddressNormalizer.isSameLot("성수동2가 300-1번지 2층", result)).isTrue();
+        assertThat(AddressNormalizer.isSameLot("서울 성동구 성수동2가 300", result)).isFalse();
+        assertThat(AddressNormalizer.isSameLot("서울 성동구 성수동1가 300-1", result)).isFalse();
+        assertThat(AddressNormalizer.isSameLot("부산 성동구 성수동2가 300-1", result)).isFalse();
+        assertThat(AddressNormalizer.isSameLot("서울 성동구 연무장길 12", result)).isFalse();
+        assertThat(AddressNormalizer.isSameLot("서울 성동구 성수동2가 300-1", "")).isFalse();
+    }
 }

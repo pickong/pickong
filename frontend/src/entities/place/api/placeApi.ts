@@ -1,9 +1,9 @@
 import { http } from "@/shared/api/http";
 import type { LatLng, LatLngBounds } from "@/shared/lib/geo";
-import type { AddressSearchResult, MapPlace, PlaceCategory, PlacesInBounds, SavedPlace, SavedPlacePhoto, SavedPlaceSourceType, SaveResult, VisitStatus } from "../model";
+import type { AddressSearchResult, MapPlace, PlaceCandidate, PlaceCategory, PlacesInBounds, SavedPlace, SavedPlacePhoto, SavedPlaceSourceType, SaveResult, VisitStatus } from "../model";
 import type { PinColors } from "../pinColors";
-import type { AddressLocationDto, AddressSearchDto, PinColorsDto, PinColorsUpdateDto, PlaceDetailDto, PlaceDto, PlacesInBoundsDto, SavedPlaceDto, SavedPlacePhotoDto } from "./dto";
-import { toAddressSearchResult, toPlace, toPlaceDetail, toPinColors, toPlacesInBounds, toSavedPlace, toSavedPlacePhoto } from "./mapper";
+import type { AddressLocationDto, AddressSearchDto, PinColorsDto, PinColorsUpdateDto, PlaceDetailDto, PlaceDto, PlacesInBoundsDto, RepresentativePlacesDto, SavedPlaceDto, SavedPlacePhotoDto } from "./dto";
+import { toAddressSearchResult, toPlace, toPlaceDetail, toPinColors, toPlacesInBounds, toRepresentativeCells, toSavedPlace, toSavedPlacePhoto } from "./mapper";
 
 /**
  * POST /places 내 장소 만들기 (#312). 내 장소는 항상 비공개라 공개 범위를 보내지 않고,
@@ -32,16 +32,24 @@ export interface UpdateSavedPlacesInput {
 /**
  * 지도 범위 조회 조건.
  * system: true면 출처가 SYSTEM인 장소만, false면 SYSTEM이 아닌 장소만. 없으면 전체
+ * excludeSaved: true면 내가 저장한 장소를 뺍니다 (묶음 개수에서도 빠집니다)
  */
 export interface PlaceBoundsFilter {
   category: PlaceCategory | null;
   system?: boolean;
+  excludeSaved?: boolean;
 }
 
-const boundsQuery = (b: LatLngBounds, { category, system }: PlaceBoundsFilter) => ({
+/** 묶음 조회 조건. zoom: 화면의 지도 줌(mapGridZoom). 묶는 칸 크기를 줌으로 정합니다. 없으면 서버가 범위 크기로 정합니다 */
+export interface PlaceMapFilter extends PlaceBoundsFilter {
+  zoom?: number;
+}
+
+const boundsQuery = (b: LatLngBounds, { category, system, excludeSaved }: PlaceBoundsFilter) => ({
   bbox: [b.west, b.south, b.east, b.north].join(","),
   ...(category && { category }),
   ...(system !== undefined && { system: String(system) }),
+  ...(excludeSaved && { excludeSaved: "true" }),
 });
 
 export const placeApi = {
@@ -57,13 +65,23 @@ export const placeApi = {
   detail: async (id: string, signal?: AbortSignal) =>
     toPlaceDetail(await http.get<PlaceDetailDto>("/places/" + encodeURIComponent(id), { signal })),
   /** 지도 범위 안의 장소 (일반 지도처럼 주변 장소를 깔아 두는 용도). 많으면 서버가 묶어서 돌려줍니다. */
-  inBounds: async (b: LatLngBounds, filter: PlaceBoundsFilter, signal?: AbortSignal): Promise<PlacesInBounds> =>
-    toPlacesInBounds(await http.get<PlacesInBoundsDto>("/places", { query: boundsQuery(b, filter), signal })),
+  inBounds: async (b: LatLngBounds, { zoom, ...filter }: PlaceMapFilter, signal?: AbortSignal): Promise<PlacesInBounds> =>
+    toPlacesInBounds(await http.get<PlacesInBoundsDto>("/places", { query: { ...boundsQuery(b, filter), zoom }, signal })),
   /** 지도 범위 안의 장소 목록. 묶지 않습니다 (한 묶음에 든 장소를 보여 주는 용도) */
   listInBounds: async (b: LatLngBounds, filter: PlaceBoundsFilter, signal?: AbortSignal): Promise<MapPlace[]> =>
     toPlacesInBounds(
       await http.get<PlacesInBoundsDto>("/places", { query: { ...boundsQuery(b, filter), cluster: "false" }, signal }),
     ).places,
+  /**
+   * 지도를 축소했을 때 보여 줄 SYSTEM 대표 장소 (common 5.32). 격자 칸마다 후보를 순서대로 돌려주고, 내가 저장한 장소는 빠집니다.
+   * zoom: 칸 크기를 정하는 화면 줌(mapGridZoom)
+   */
+  representatives: async (
+    b: LatLngBounds,
+    { category, zoom }: { category: PlaceCategory | null; zoom: number },
+    signal?: AbortSignal,
+  ): Promise<PlaceCandidate[][]> =>
+    toRepresentativeCells(await http.get<RepresentativePlacesDto>("/places/representatives", { query: { ...boundsQuery(b, { category }), zoom }, signal })),
   /** 내 장소를 만들고 내 지도에 저장합니다. 응답의 savedPlaceId는 저장 목록에서도 찾을 수 있어 쓰지 않습니다. */
   createCustom: async (input: CreateCustomPlaceInput) => toPlace(await http.post<PlaceDto & { savedPlaceId?: string }>("/places", input)),
 };

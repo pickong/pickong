@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SavedPlace } from "@/entities/place";
-import { EMPTY_FILTER, filterSavedPlaces, isCollectionSelected } from "./filterSavedPlaces";
+import { EMPTY_FILTER, filterSavedPlaces, isCollectionSelected, withPickedPlace } from "./filterSavedPlaces";
 
 const sp = (id: string, category: string, collectionIds: string[], visitStatus = "WANT_TO_GO"): SavedPlace =>
   ({
@@ -29,5 +29,17 @@ describe("isCollectionSelected", () => {
     expect(isCollectionSelected("ALL")).toBe(false);
     expect(isCollectionSelected("NONE")).toBe(false);
     expect(isCollectionSelected("c1")).toBe(true);
+  });
+});
+
+describe("withPickedPlace", () => {
+  const cafes = list.slice(0, 1);
+
+  it("검색에서 고른 저장 장소가 필터로 빠졌으면 더한다", () => {
+    expect(withPickedPlace(cafes, list, "b").map((s) => s.id)).toEqual(["a", "b"]);
+  });
+
+  it("이미 있거나, 고른 곳이 없거나, 저장하지 않은 곳이면 그대로 둔다", () => {
+    for (const picked of ["a", null, "x"]) expect(withPickedPlace(cafes, list, picked)).toBe(cafes);
   });
 });

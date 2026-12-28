@@ -9,7 +9,7 @@ import com.pickong.payment.application.port.out.PaymentGatewayPort;
 public class UnconfiguredPaymentGatewayAdapter implements PaymentGatewayPort {
     @Override
     public GatewayApproval approve(String orderId, String paymentKey, int amount) {
-        return GatewayApproval.rejected("PG_NOT_CONFIGURED", "결제 사업자가 설정되지 않았어요.");
+        return GatewayApproval.rejected("PG_NOT_CONFIGURED", "결제 사업자가 설정되지 않았습니다.");
     }
 
     @Override
