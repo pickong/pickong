@@ -7,7 +7,6 @@ import com.pickong.admin.application.port.in.AdminAccessLogQueryUseCase;
 import com.pickong.admin.application.port.in.AdminIpBlockUseCase;
 import com.pickong.common.error.BusinessException;
 import com.pickong.common.error.CommonErrorCode;
-import com.pickong.common.error.ErrorResponse;
 import com.pickong.common.security.AdminPrincipal;
 import com.pickong.common.security.CurrentAdmin;
 import com.pickong.common.web.ClientIp;
@@ -17,9 +16,7 @@ import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -75,12 +72,6 @@ public class AdminAccessController {
     public AdminIpBlockView release(@CurrentAdmin AdminPrincipal admin, @PathVariable String id,
             @RequestBody(required = false) ReleaseRequest body) {
         return ipBlocks.release(admin.adminId(), identifier(id), body == null ? null : body.reason());
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse unreadableBody(HttpMessageNotReadableException exception) {
-        return ErrorResponse.of(CommonErrorCode.INVALID_INPUT);
     }
 
     public record BlockRequest(String ip, String duration, String reason) { }

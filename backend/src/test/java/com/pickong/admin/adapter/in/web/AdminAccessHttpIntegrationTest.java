@@ -207,6 +207,26 @@ class AdminAccessHttpIntegrationTest {
         mvc.perform(as(superAdmin, get("/api/v1/admin/access-logs").param("event", "NOPE"))).andExpect(status().isBadRequest());
     }
 
+    @Test
+    @DisplayName("접속 기록 선택 필터는 없어도 되고, 날짜 · 쪽 번호 형식과 깨진 본문은 400 INVALID_INPUT")
+    void accessLogOptionalFiltersAndInvalidInput() throws Exception {
+        long operator = admin("OPERATOR", "ACTIVE");
+
+        mvc.perform(as(operator, get("/api/v1/admin/access-logs"))).andExpect(status().isOk());
+        mvc.perform(as(operator, get("/api/v1/admin/access-logs").param("from", "abc")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(as(operator, get("/api/v1/admin/access-logs").param("page", "abc")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(as(operator, json(post("/api/v1/admin/ip-blocks"), "{")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+    }
+
     private long block(long adminId, String ip) throws Exception {
         String body = mvc.perform(as(adminId, json(post("/api/v1/admin/ip-blocks"),
                         "{\"ip\":\"" + ip + "\",\"duration\":\"PERMANENT\",\"reason\":\"테스트\"}")))
