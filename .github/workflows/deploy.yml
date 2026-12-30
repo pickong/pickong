@@ -28,8 +28,8 @@ permissions:
   packages: write
 
 env:
-  IMAGE_PREFIX: ghcr.io/likelion-backendschool-9th/pickong
-  IMAGE_SOURCE: https://github.com/likelion-backendschool-9th/pickong
+  IMAGE_PREFIX: ghcr.io/pickong/pickong
+  IMAGE_SOURCE: https://github.com/pickong/pickong
   DEPLOY_HOST: cloud.newlecture.com
   DEPLOY_USER: pickong
   # 서버 홈 기준 경로 (저장소 clone)
@@ -169,6 +169,7 @@ jobs:
             "$DEPLOY_HOST" "$DEPLOY_SSH_PORT" "$DEPLOY_HOST" "$DEPLOY_USER" > ~/.ssh/config
 
       # 서버 저장소를 이 커밋으로 맞춘 뒤(.env · backend/.env는 git이 관리하지 않아 그대로) 그 커밋의 deploy.sh를 실행합니다.
+      # 저장소를 옮겨도 서버의 origin 설정과 상관없이 받도록, 이 워크플로가 도는 저장소 주소를 직접 씁니다.
       # GHCR 토큰은 이 실행에서만 유효한 GITHUB_TOKEN이고, 표준 입력으로 넘겨 서버 디스크 · 명령줄에 남기지 않습니다.
       - name: 서버에서 새 이미지로 실행
         env:
@@ -177,7 +178,7 @@ jobs:
           printf '%s' "$GITHUB_TOKEN" | ssh deploy "
             set -eu
             cd '$DEPLOY_DIR'
-            git fetch --quiet origin main
+            git fetch --quiet '$GITHUB_SERVER_URL/$GITHUB_REPOSITORY' main
             git checkout --quiet --force --detach '$GITHUB_SHA'
             bash deploy/deploy.sh '$GITHUB_SHA' '$GITHUB_ACTOR'
           "

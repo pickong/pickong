@@ -165,12 +165,12 @@ backend → db(PostGIS) · redis      ※ 바깥에 포트를 여는 건 proxy�
 `dev → main` PR을 병합하면 GitHub Actions([`.github/workflows/deploy.yml`](.github/workflows/deploy.yml))가 배포합니다. 서버에서는 빌드하지 않습니다.
 
 1. 백엔드 테스트
-2. 이미지 빌드 → GHCR (`ghcr.io/likelion-backendschool-9th/pickong-{frontend,backend}:<커밋 SHA>`)
+2. 이미지 빌드 → GHCR (`ghcr.io/pickong/pickong-{frontend,backend}:<커밋 SHA>`)
 3. 서버에 SSH 접속
 4. `deploy/deploy.sh` 실행 (pull → up → healthy 확인 → nginx 다시 읽기)
 
 - **수동 배포:** Actions의 Deploy → Run workflow(main)
-- **되돌리기:** Actions에서 예전 Deploy 실행을 **Re-run** 합니다.
+- **되돌리기:** Actions에서 예전 Deploy 실행을 **Re-run** 합니다. 저장소를 옮기기 전(2026-12-21 이전) 실행은 이미지 주소가 달라 Re-run으로 되돌릴 수 없습니다.
 
 > [!WARNING]
 > Flyway 마이그레이션은 되돌아가지 않습니다. 스키마가 바뀐 릴리스는 이미지만 되돌리면 옛 코드와 DB가 맞지 않을 수 있으니, 이때는 되돌리는 대신 고친 커밋으로 다시 배포합니다.
@@ -247,8 +247,8 @@ docker exec pickong-db-1 psql -U pickong -d pickong -c "select source_type, coun
 운영 DB 볼륨과 섞이지 않게 프로젝트 이름을 따로 줍니다.
 
 ```bash
-docker build --target runner -t ghcr.io/likelion-backendschool-9th/pickong-backend:local backend
-docker build --target runner --build-arg NEXT_PUBLIC_NAVER_MAP_CLIENT_ID=... -t ghcr.io/likelion-backendschool-9th/pickong-frontend:local frontend
+docker build --target runner -t ghcr.io/pickong/pickong-backend:local backend
+docker build --target runner --build-arg NEXT_PUBLIC_NAVER_MAP_CLIENT_ID=... -t ghcr.io/pickong/pickong-frontend:local frontend
 IMAGE_TAG=local DB_PASSWORD=test docker compose -p pickong-prodtest -f compose.prod.yml up -d --wait
 docker compose -p pickong-prodtest -f compose.prod.yml down -v
 ```

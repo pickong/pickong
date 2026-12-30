@@ -6,7 +6,7 @@ set -euo pipefail
 
 tag="${1:?이미지 태그(커밋 SHA)를 넘겨 주세요}"
 actor="${2:?GHCR 사용자 이름을 넘겨 주세요}"
-image_prefix="ghcr.io/likelion-backendschool-9th/pickong"
+image_prefix="ghcr.io/pickong/pickong"
 
 cd "$(dirname "$0")/.."
 compose() { docker compose -f compose.prod.yml "$@"; }
