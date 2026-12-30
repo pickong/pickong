@@ -990,7 +990,7 @@ STOMP 메시지 형식(보내기 · 이벤트 · 오류)은 [common_blueprint.md
 | DELETE | `/admin/users/{userId}/sanctions/{sanctionId}` | moderation | `SanctionUseCase.revoke`, 204 |
 | POST | `/visits` | analytics | `VisitUseCase.record` (비로그인 허용, CSRF 필요, 204) |
 | GET | `/admin/stats` | analytics | `ServiceStatsQueryUseCase.getStats` |
-| GET | `/admin/audit-logs` | admin | `AdminAuditLogQueryUseCase.list` (최고 관리자만, `action`, `adminUsername`, `from`, `to`, `page`, 50개씩) |
+| GET | `/admin/audit-logs` | admin | `AdminAuditLogQueryUseCase.list` (최고 관리자만, 선택 `action` · `adminUsername` · `from` · `to`, `page`, 50개씩. 날짜 · 쪽 번호 형식 오류는 400 `INVALID_INPUT`) |
 | POST | `/admin/audit-logs/export` | admin | `AdminAuditLogQueryUseCase.recordCsvExport` (SUPER_ADMIN, CSRF, 204) |
 | GET | `/admin/comments` | feed | `AdminCommentQueryUseCase.list` (`q`, `filter`=ALL, REPORTED, HIDDEN, `page`) |
 | PATCH | `/admin/comments/{commentId}` | feed | `FeedModerationUseCase.setCommentHidden` (204, 숨길 때 사유 필수) |

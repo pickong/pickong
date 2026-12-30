@@ -7,16 +7,13 @@ import com.pickong.admin.domain.vo.AdminRole;
 import com.pickong.admin.domain.vo.AdminStatus;
 import com.pickong.common.error.BusinessException;
 import com.pickong.common.error.CommonErrorCode;
-import com.pickong.common.error.ErrorResponse;
 import com.pickong.common.security.AdminPrincipal;
 import com.pickong.common.security.CurrentAdmin;
 import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -93,13 +90,6 @@ public class AdminAccountController {
     public void resetPassword(@CurrentAdmin AdminPrincipal admin, @PathVariable String id,
             @RequestBody PasswordRequest request) {
         accounts.resetPassword(admin.adminId(), identifier(id), request.password());
-    }
-
-    /** 잘못된 JSON도 공통 오류 형식으로 응답합니다 */
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse unreadableBody(HttpMessageNotReadableException exception) {
-        return ErrorResponse.of(CommonErrorCode.INVALID_INPUT);
     }
 
     private static long identifier(String raw) {

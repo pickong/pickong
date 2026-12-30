@@ -6,6 +6,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
@@ -68,6 +69,22 @@ class AdminOperationsSecurityIntegrationTest {
         mvc.perform(as(staff, api("/admin/audit-logs"))).andExpect(status().isForbidden());
         mvc.perform(as(operator, api("/admin/audit-logs"))).andExpect(status().isForbidden());
         mvc.perform(as(superAdmin, api("/admin/audit-logs"))).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("감사 기록 선택 필터는 없어도 되고, 날짜 · 쪽 번호 형식이 틀리면 400 INVALID_INPUT")
+    void auditLogOptionalFiltersAndInvalidInput() throws Exception {
+        long superAdmin = admin("SUPER_ADMIN");
+
+        mvc.perform(as(superAdmin, api("/admin/audit-logs"))).andExpect(status().isOk());
+        mvc.perform(as(superAdmin, api("/admin/audit-logs").param("from", "abc")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(as(superAdmin, api("/admin/audit-logs").param("page", "abc")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test
