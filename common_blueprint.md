@@ -219,7 +219,7 @@ pickong/
 | 기능 | Method · 경로 | 요청 | 성공 응답 |
 | --- | --- | --- | --- |
 | 관리자 처리 건수 | `GET /admin/stats` | 관리자 이상 | 기존 응답에 `pendingRefunds`(요청·처리 중·결과 확인 중), `scheduledSettlements`(PENDING·CONFIRMED), `sanctionedUsers`(유효 제재 회원, 경고 포함), `hiddenContents`(삭제되지 않은 관리자 숨김 게시물·댓글) 추가 |
-| 콘텐츠 통계 | `GET /admin/stats/contents` | `days=0·7·30·90`, `limit=10·100` | 200 `{feeds, places, regions, authors, applied:{days, limit}}` |
+| 콘텐츠 통계 | `GET /admin/stats/contents` | `days=0·7·30·90`, `limit=10·100` | 200 `{feeds, places, regions, authors, applied:{days, limit}}`. 빠지면 0 · 10. 허용값 밖이거나 정수 형식이 아니면 400 `INVALID_INPUT` |
 | 감사 CSV 내보내기 요청 | `POST /admin/audit-logs/export` | 선택 필터 `action`, `adminUsername`, `from`, `to`와 `rowCount`, `truncated` | 204 |
 
 - 콘텐츠 통계 기본값은 전체 기간(`0`)과 상위 `10`건입니다. 기간을 지정하면 서울 기준 오늘을 포함한 첫날 자정부터 반응·장소 저장·게시물 생성 시각을 집계합니다. 잘못된 값은 400 `INVALID_INPUT`입니다.
@@ -1021,7 +1021,9 @@ DB는 `collections.sale_enabled`와 `collection_versions` · `collection_version
 
 경로 앞에는 `/api/v1`이 붙습니다. `SUPER_ADMIN` · `OPERATOR`가 호출할 수 있고 `STAFF`는 403입니다(5.28). 응답 필드는 `frontend/src/app/(admin)/admin/analytics/_api/trafficApi.ts`와 같습니다. 날짜는 한국 시간이고 원본은 `daily_visits`입니다. IP와 기기 정보는 없습니다.
 
-`GET /admin/stats/inflow?days=`의 `days`는 7, 30, 90입니다. 빠지면 30이고 그 밖이면 400 `INVALID_INPUT`입니다. `to`는 오늘이고 `from`은 오늘을 포함한 시작일입니다. `previousVisitors`와 `previousSignups`는 바로 앞의 같은 길이 기간입니다.
+방문 수집은 `POST /visits`입니다. 비로그인도 호출할 수 있고 CSRF가 필요합니다. 본문은 `{visitorId, source?}`이며 `visitorId`는 필수 UUID, `source`는 최대 200자입니다. 성공은 204입니다. `visitorId`가 없으면 `visitorId는 필수입니다.`, `source`가 200자를 넘으면 `source는 200자 이하여야 합니다.`와 함께 400 `INVALID_INPUT`입니다. UUID 형식 오류와 깨진 JSON은 5.2의 기본 문구로 400 `INVALID_INPUT`입니다.
+
+`GET /admin/stats/inflow?days=`의 `days`는 7, 30, 90입니다. 빠지면 30이고 그 밖이거나 정수 형식이 아니면 400 `INVALID_INPUT`입니다. `to`는 오늘이고 `from`은 오늘을 포함한 시작일입니다. `previousVisitors`와 `previousSignups`는 바로 앞의 같은 길이 기간입니다.
 
 `visitors`는 기간 안의 서로 다른 `visitor_id`이고, 한 사람은 그 기간에 처음 남은 출처 하나에만 셉니다. 같은 시각이면 비로그인 행을 먼저 봅니다. `sources`의 `visitors` 합과 같습니다. `signups`는 그 기간에 가입한 회원 수이고 `sources`의 `signups` 합과 같습니다. 가입 출처는 기간 밖을 포함한 첫 방문이며, 같은 `visitor_id`의 비로그인 행만 함께 봅니다. 그 브라우저로 로그인한 다른 회원의 방문은 넣지 않습니다. 방문이 없으면 출처는 null입니다. 일별 `bySource`는 그날 처음 남은 출처이고 값의 합은 그날 `visitors`와 같습니다. 직접 방문은 `source`가 null이고 `bySource`의 키는 빈 문자열입니다. 기록이 없는 날도 0으로 채웁니다.
 

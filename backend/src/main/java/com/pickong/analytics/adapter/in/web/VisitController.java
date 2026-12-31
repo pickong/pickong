@@ -29,6 +29,8 @@ public class VisitController {
         visits.record(request.visitorId(), viewer == null ? null : viewer.userId(), request.source());
     }
 
-    public record VisitRequest(@NotNull UUID visitorId, @Size(max = 200) String source) {
+    public record VisitRequest(
+            @NotNull(message = "visitorId는 필수입니다.") UUID visitorId,
+            @Size(max = 200, message = "source는 200자 이하여야 합니다.") String source) {
     }
 }

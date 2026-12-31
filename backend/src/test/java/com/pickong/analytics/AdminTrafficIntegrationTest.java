@@ -191,6 +191,10 @@ class AdminTrafficIntegrationTest {
 
         mvc.perform(get("/api/v1/admin/stats/inflow?days=14").servletPath("/api/v1").with(authentication(admin())))
                 .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/admin/stats/inflow?days=abc").servletPath("/api/v1").with(authentication(admin())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         mvc.perform(asUser(get("/api/v1/admin/stats/inflow").servletPath("/api/v1"))).andExpect(status().isForbidden());
     }
 
