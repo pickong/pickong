@@ -1,7 +1,5 @@
 package com.pickong.inquiry.adapter.in.web;
 
-import com.pickong.common.error.CommonErrorCode;
-import com.pickong.common.error.ErrorResponse;
 import com.pickong.common.security.AdminPrincipal;
 import com.pickong.common.security.CurrentAdmin;
 import com.pickong.inquiry.application.port.in.VocImprovementUseCase;
@@ -11,8 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -45,12 +41,5 @@ public class VocImprovementController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void link(@CurrentAdmin AdminPrincipal admin, @PathVariable UUID inquiryId, @RequestBody LinkRequest request) {
         tasks.link(admin.adminId(), inquiryId, request.improvementId());
-    }
-
-    /** 목록에 없는 상태, 잘못된 UUID, 깨진 JSON도 공통 오류 형식(400 INVALID_INPUT)으로 응답함 */
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse unreadableBody(HttpMessageNotReadableException exception) {
-        return ErrorResponse.of(CommonErrorCode.INVALID_INPUT);
     }
 }

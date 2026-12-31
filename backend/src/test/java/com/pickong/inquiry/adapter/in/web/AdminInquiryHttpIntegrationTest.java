@@ -48,7 +48,8 @@ class AdminInquiryHttpIntegrationTest {
                 "{\"issueKind\":")) {
             mvc.perform(as(admin, classify(inquiryId).content(body)))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         }
 
         // 분류와 감사 기록이 남지 않아야됨
