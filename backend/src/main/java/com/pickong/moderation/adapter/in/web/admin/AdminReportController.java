@@ -13,11 +13,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import com.pickong.common.error.ErrorResponse;
 
 /**
  * 관리자 신고 목록과 처리.
@@ -38,7 +33,7 @@ public class AdminReportController {
     }
 
     @GetMapping
-    public List<ReportResponse> list(@CurrentAdmin AdminPrincipal admin, @RequestParam(required = false) String status) {
+    public List<ReportResponse> list(@CurrentAdmin AdminPrincipal admin, @RequestParam String status) {
         return reports.list(status).stream().map(ReportResponse::from).toList();
     }
 
@@ -59,11 +54,5 @@ public class AdminReportController {
         } catch (NumberFormatException exception) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse unreadableBody(HttpMessageNotReadableException exception) {
-        return ErrorResponse.of(CommonErrorCode.INVALID_INPUT);
     }
 }

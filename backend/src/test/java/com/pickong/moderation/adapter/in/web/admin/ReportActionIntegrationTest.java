@@ -314,7 +314,7 @@ class ReportActionIntegrationTest {
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("INVALID_CSRF_TOKEN"));
         mvc.perform(api(post(path)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body("HIDE_CONTENT","숨김",null))).andExpect(status().isUnauthorized());
         mvc.perform(member(post(path),owner).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(body("HIDE_CONTENT","숨김",null))).andExpect(status().isForbidden());
-        mvc.perform(adminRequest(post(path)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+        mvc.perform(adminRequest(post(path)).with(csrf()).contentType(MediaType.APPLICATION_JSON).content("{")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT")).andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         mvc.perform(resolve(primary,"HIDE_CONTENT","\u00a0\u2003",null)).andExpect(status().isBadRequest());
         assertThat(state(primary)).isEqualTo("PENDING"); assertThat(logs()).isZero();
     }

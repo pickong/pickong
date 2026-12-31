@@ -112,6 +112,13 @@ class ReportAdminIntegrationTest {
         long newer = insertPending(reporter, "FEED", feed, "ABUSE", "", null, NEWER);
         insertResolved(reporter, "USER", author, "ETC", OLDER.minusHours(1), 3L, "이전 기각");
 
+        mvc.perform(api(get("/api/v1/admin/reports")).with(authentication(admin())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(api(get("/api/v1/admin/reports")).param("status", "").with(authentication(admin())))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REPORT_STATUS"));
         mvc.perform(api(get("/api/v1/admin/reports")).param("status", "NONE").with(authentication(admin())))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REPORT_STATUS"));

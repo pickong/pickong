@@ -384,8 +384,13 @@ class AdminSanctionIntegrationTest {
     }
 
     private void expectError(MockHttpServletRequestBuilder request, int status, String code) throws Exception {
-        mvc.perform(request).andExpect(status().is(status)).andExpect(jsonPath("$.status").value(status))
-                .andExpect(jsonPath("$.code").value(code)).andExpect(jsonPath("$.message").isNotEmpty());
+        var result = mvc.perform(request).andExpect(status().is(status)).andExpect(jsonPath("$.status").value(status))
+                .andExpect(jsonPath("$.code").value(code));
+        if ("INVALID_INPUT".equals(code)) {
+            result.andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        } else {
+            result.andExpect(jsonPath("$.message").isNotEmpty());
+        }
     }
 
     private void assertNoChanges() {
