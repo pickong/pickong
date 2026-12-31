@@ -2,7 +2,6 @@ package com.pickong.inquiry.adapter.in.web;
 
 import com.pickong.common.error.BusinessException;
 import com.pickong.common.error.CommonErrorCode;
-import com.pickong.common.error.ErrorResponse;
 import com.pickong.common.security.AdminPrincipal;
 import com.pickong.common.security.CurrentAdmin;
 import com.pickong.inquiry.application.dto.AdminInquiryView;
@@ -12,8 +11,6 @@ import com.pickong.inquiry.domain.vo.InquiryStatus;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -49,13 +46,6 @@ public class AdminInquiryController {
     public void classify(@CurrentAdmin AdminPrincipal admin, @PathVariable UUID inquiryId,
             @RequestBody ClassifyInquiryRequest request) {
         inquiries.classify(admin.adminId(), inquiryId, request.issueKind(), request.rootCause());
-    }
-
-    /** 목록에 없는 분류 값이나 깨진 JSON도 공통 오류 형식(400 INVALID_INPUT)으로 응답함 */
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse unreadableBody(HttpMessageNotReadableException exception) {
-        return ErrorResponse.of(CommonErrorCode.INVALID_INPUT);
     }
 
     private static InquiryStatus parse(String status) {

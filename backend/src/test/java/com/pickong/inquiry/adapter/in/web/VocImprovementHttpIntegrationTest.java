@@ -50,7 +50,8 @@ class VocImprovementHttpIntegrationTest {
         for (String body : List.of("{\"status\":\"DONE\"}", "{\"status\":")) {
             mvc.perform(as(admin, json(patch("/api/v1/admin/voc/improvements/" + id), body)))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         }
 
         // 상태는 OPEN 그대로, 감사 기록은 만들 때 1건만 있어야됨
@@ -69,7 +70,8 @@ class VocImprovementHttpIntegrationTest {
         for (String body : List.of("{\"improvementId\":\"not-a-uuid\"}", "{\"improvementId\":")) {
             mvc.perform(as(admin, json(put("/api/v1/admin/inquiries/" + inquiryId + "/improvement"), body)))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         }
 
         assertThat(jdbc.queryForObject("SELECT improvement_id FROM user_inquiries WHERE public_id = ?", Long.class,
