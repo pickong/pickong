@@ -61,7 +61,8 @@ class FeedControllerParamValidationTest {
                         .param("tab", "recommended")
                         .param("limit", "0"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("limit은 1 이상이어야 합니다"));
     }
 
     @Test
@@ -71,7 +72,49 @@ class FeedControllerParamValidationTest {
                         .with(authentication(AUTH))
                         .param("tab", "recommended")
                         .param("limit", "51"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("limit은 50 이하이어야 합니다"));
+    }
+
+    @Test
+    void getFeeds_tab_누락_400반환() throws Exception {
+        mockMvc.perform(get("/feeds")
+                        .with(authentication(AUTH))
+                        .param("limit", "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+    }
+
+    @Test
+    void getFeeds_limit_누락_400반환() throws Exception {
+        mockMvc.perform(get("/feeds")
+                        .with(authentication(AUTH))
+                        .param("tab", "recommended"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+    }
+
+    @Test
+    void getFeeds_limit_타입오류_400반환() throws Exception {
+        mockMvc.perform(get("/feeds")
+                        .with(authentication(AUTH))
+                        .param("tab", "recommended")
+                        .param("limit", "x"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+    }
+
+    @Test
+    void getFeedPlaces_tab_누락_400반환() throws Exception {
+        mockMvc.perform(get("/feeds/places")
+                        .with(authentication(AUTH)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test

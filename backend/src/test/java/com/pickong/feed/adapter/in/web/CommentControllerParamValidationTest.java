@@ -2,6 +2,7 @@ package com.pickong.feed.adapter.in.web;
 
 import com.pickong.TestcontainersConfiguration;
 import com.pickong.common.security.LoginUser;
+import com.pickong.feed.application.port.in.CommentReactionUseCase;
 import com.pickong.feed.application.port.in.CommentUseCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -33,6 +35,9 @@ class CommentControllerParamValidationTest {
 
     @MockitoBean
     private CommentUseCase commentUseCase;
+
+    @MockitoBean
+    private CommentReactionUseCase commentReactionUseCase;
 
     @Autowired
     private WebApplicationContext context;
@@ -74,7 +79,9 @@ class CommentControllerParamValidationTest {
                         .with(authentication(AUTH)).with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\":\"수정\"}"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("댓글 id를 확인해 주세요."));
     }
 
     @Test
@@ -88,7 +95,55 @@ class CommentControllerParamValidationTest {
     void deleteComment_commentId가0이하면_400반환() throws Exception {
         mockMvc.perform(delete("/feeds/1/comments/-1")
                         .with(authentication(AUTH)).with(csrf()))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("댓글 id를 확인해 주세요."));
+    }
+
+    @Test
+    void getReplies_commentId가0이하면_400반환() throws Exception {
+        mockMvc.perform(get("/feeds/1/comments/-1/replies")
+                        .with(authentication(AUTH))
+                        .param("limit", "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("댓글 id를 확인해 주세요."));
+    }
+
+    @Test
+    void getComment_commentId가0이하면_400반환() throws Exception {
+        mockMvc.perform(get("/feeds/1/comments/-1")
+                        .with(authentication(AUTH)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("댓글 id를 확인해 주세요."));
+    }
+
+    @Test
+    void likeComment_commentId가0이하면_400반환() throws Exception {
+        mockMvc.perform(post("/feeds/1/comments/-1/likes")
+                        .with(authentication(AUTH)).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("댓글 id를 확인해 주세요."));
+    }
+
+    @Test
+    void unlikeComment_commentId가0이하면_400반환() throws Exception {
+        mockMvc.perform(delete("/feeds/1/comments/-1/likes")
+                        .with(authentication(AUTH)).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("댓글 id를 확인해 주세요."));
+    }
+
+    @Test
+    void getComment_commentId_타입오류_400반환() throws Exception {
+        mockMvc.perform(get("/feeds/1/comments/abc")
+                        .with(authentication(AUTH)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     // ─── 비로그인 접근 → 401 ──────────────────────────────────

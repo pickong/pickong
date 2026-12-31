@@ -127,10 +127,12 @@ class FeedPlacesInBoundsIntegrationTest {
     @DisplayName("bbox가 없거나 형식이 틀리면 400 INVALID_INPUT, 한 변이 16km를 넘으면 400 BOUNDS_TOO_LARGE, 비로그인은 401")
     void invalidRequests() throws Exception {
         for (String bad : new String[] {"", "127.0,37.5,127.1", "a,b,c,d", "127.1,37.5,127.0,37.6", "NaN,37.5,127.1,37.6"}) {
-            inBounds(me, bad).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+            inBounds(me, bad).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         }
         mvc.perform(as(me, get("/api/v1/feeds/places/in-bounds")))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         inBounds(me, "126.0,37.0,128.0,38.0").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("BOUNDS_TOO_LARGE"));
         mvc.perform(get("/api/v1/feeds/places/in-bounds").servletPath("/api/v1").param("bbox", BBOX))
                 .andExpect(status().isUnauthorized());

@@ -179,7 +179,8 @@ class FeedModerationIntegrationTest {
     @ValueSource(strings = {"{", "[]", "{}", "{\"hidden\":null}", "{\"hidden\":\"true\"}", "{\"hidden\":1}", "{\"hidden\":true,\"reason\":12}"})
     void malformedInputUsesCommonErrorContract(String body) throws Exception {
         mvc.perform(patchRequest().content(body)).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400)).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.status").value(400)).andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         assertThat(hiddenAt()).isNull(); assertThat(logs()).isZero();
     }
 

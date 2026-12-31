@@ -29,7 +29,7 @@ public class CommentReactionController {
     @ResponseStatus(HttpStatus.CREATED)
     public void likeComment(
             @PathVariable String feedId,
-            @PathVariable @Positive Long commentId,
+            @PathVariable @Positive(message = "댓글 id를 확인해 주세요.") Long commentId,
             @CurrentUser LoginUser user) {
         commentReactionUseCase.likeComment(feedAccessQueryUseCase.idOf(feedId), commentId, user.userId());
     }
@@ -39,7 +39,7 @@ public class CommentReactionController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void unlikeComment(
             @PathVariable String feedId,
-            @PathVariable @Positive Long commentId,
+            @PathVariable @Positive(message = "댓글 id를 확인해 주세요.") Long commentId,
             @CurrentUser LoginUser user) {
         commentReactionUseCase.unlikeComment(feedAccessQueryUseCase.idOf(feedId), commentId, user.userId());
     }
