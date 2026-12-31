@@ -121,7 +121,14 @@ class ConversationIntegrationTest {
                 .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
         open(me, " ")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("대화할 상대를 골라 주세요."));
+        mvc.perform(post("/api/v1/conversations/direct").servletPath("/api/v1")
+                .with(authentication(member(me))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test
@@ -246,6 +253,10 @@ class ConversationIntegrationTest {
         read(me, id, null).andExpect(status().isNotFound());
         leave(me, id).andExpect(status().isNotFound());
         detail(me, "987654321").andExpect(status().isNotFound());
+        detail(me, "abc")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test
@@ -285,11 +296,35 @@ class ConversationIntegrationTest {
     void messagePagingInvalid() throws Exception {
         String id = openId(me, jiminName, 201);
 
+        messages(me, id, "")
+                .andExpect(status().isOk());
         messages(me, id, "cursor=5&after=3")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
-        messages(me, id, "size=0").andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
-        messages(me, id, "size=101").andExpect(status().isBadRequest());
+        messages(me, id, "cursor=0")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("cursor를 확인해 주세요."));
+        messages(me, id, "after=0")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("after를 확인해 주세요."));
+        messages(me, id, "size=0")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("size는 1 이상이어야 합니다"));
+        messages(me, id, "size=101")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("size는 100 이하이어야 합니다"));
+        messages(me, id, "cursor=abc")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        messages(me, id, "size=x")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test
