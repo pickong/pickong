@@ -2,7 +2,6 @@ package com.pickong.media.adapter.in.web;
 
 import com.pickong.common.error.BusinessException;
 import com.pickong.common.error.CommonErrorCode;
-import com.pickong.common.error.ErrorResponse;
 import com.pickong.common.security.AdminPrincipal;
 import com.pickong.common.security.CurrentAdmin;
 import com.pickong.media.application.dto.AdminMediaId;
@@ -11,8 +10,6 @@ import java.util.Map;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -51,12 +48,6 @@ public class AdminMediaController {
     public ConfirmResponse confirm(@CurrentAdmin AdminPrincipal admin, @PathVariable String mediaId) {
         var media = uploads.confirm(admin.adminId(), AdminMediaId.parse(mediaId));
         return new ConfirmResponse(media.mediaId().toString(), media.url(), media.contentType(), media.sizeBytes());
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse unreadableBody() {
-        return ErrorResponse.of(CommonErrorCode.INVALID_INPUT);
     }
 
     public record PresignedResponse(String mediaId, String uploadUrl, Map<String, String> uploadHeaders) {

@@ -117,7 +117,8 @@ class AdminMediaIntegrationTest {
         "{\"contentType\":5,\"sizeBytes\":1}", "{\"contentType\":\"image/jpeg\",\"sizeBytes\":1,\"adminId\":1}"})
     void rejectsMalformedAndCoercedRequestValues(String request) throws Exception {
         presigned(admin("OPERATOR", "ACTIVE"), request)
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test
@@ -152,7 +153,8 @@ class AdminMediaIntegrationTest {
     @ValueSource(strings = {"-1", "0", "01", "1.1", "bad", "9223372036854775808"})
     void rejectsMalformedConfirmIds(String id) throws Exception {
         performAdmin(post(PREFIX + "/" + id + "/confirm"), admin("OPERATOR", "ACTIVE"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @ParameterizedTest
