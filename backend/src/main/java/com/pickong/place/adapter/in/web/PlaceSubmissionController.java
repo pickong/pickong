@@ -2,7 +2,6 @@ package com.pickong.place.adapter.in.web;
 
 import com.pickong.common.error.BusinessException;
 import com.pickong.common.error.CommonErrorCode;
-import com.pickong.common.error.ErrorResponse;
 import com.pickong.common.security.CurrentUser;
 import com.pickong.common.security.LoginUser;
 import com.pickong.place.adapter.in.web.admin.PlaceSubmissionResponse;
@@ -12,8 +11,6 @@ import com.pickong.place.application.port.in.PlaceSubmissionUseCase;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,11 +39,6 @@ public class PlaceSubmissionController {
         var saved = placeSubmissions.submit(new SubmitPlaceCommand(
                 user.userId(), sourcePlaceId(request.sourcePlaceId()), request.name(), request.category(), request.description()));
         return ResponseEntity.status(HttpStatus.CREATED).body(PlaceSubmissionResponse.from(saved));
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ErrorResponse> invalidBody() {
-        return ResponseEntity.badRequest().body(ErrorResponse.of(CommonErrorCode.INVALID_INPUT));
     }
 
     private static UUID sourcePlaceId(String value) {

@@ -49,6 +49,11 @@ class AddressSearchControllerTest {
                 new AddressCandidate("1120011500-112003100001-0-83-0", "서울특별시 성동구 왕십리로 83",
                         "서울특별시 성동구 성수동1가 685-700", null, "04770")), 12));
 
+        given(addressSearch.search(null)).willReturn(AddressSearchResult.empty());
+        mockMvc.perform(get("/addresses/search"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.addresses.length()").value(0));
+
         mockMvc.perform(get("/addresses/search").param("q", "왕십리로 83"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalCount").value(12))

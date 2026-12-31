@@ -33,7 +33,7 @@ public class PlaceController {
 
     @GetMapping
     public PublicPlaceMapResponse list(
-            @RequestParam(required = false) String bbox,
+            @RequestParam String bbox,
             @RequestParam(required = false) String category,
             @RequestParam(defaultValue = "true") boolean cluster,
             @RequestParam(required = false) Boolean system,
@@ -41,7 +41,8 @@ public class PlaceController {
             @RequestParam(required = false) Integer zoom,
             @CurrentUser(required = false) LoginUser viewer) {
         // 전체 장소를 한 번에 돌려주지 않도록 지도 범위를 반드시 받습니다.
-        if (bbox == null || bbox.isBlank()) {
+        // bbox= 빈 문자열은 Spring이 누락으로 보지 않으므로 여기서 거릅니다.
+        if (bbox.isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
         double[] box = bounds(bbox);

@@ -2,7 +2,6 @@ package com.pickong.place.adapter.in.web.admin;
 
 import com.pickong.common.error.BusinessException;
 import com.pickong.common.error.CommonErrorCode;
-import com.pickong.common.error.ErrorResponse;
 import com.pickong.common.security.AdminPrincipal;
 import com.pickong.common.security.CurrentAdmin;
 import com.pickong.place.application.port.in.AdminPlaceCommandUseCase;
@@ -11,9 +10,7 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -64,12 +61,6 @@ public class AdminPlaceController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@CurrentAdmin AdminPrincipal admin, @PathVariable String placeId) {
         commands.delete(admin.adminId(), parsePlaceId(placeId));
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse unreadableBody() {
-        return ErrorResponse.of(CommonErrorCode.INVALID_INPUT);
     }
 
     private static UUID parsePlaceId(String raw) {
