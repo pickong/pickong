@@ -2,7 +2,9 @@ package com.pickong.feed.adapter.in.web.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -100,6 +103,21 @@ class AdminFeedIntegrationTest {
             assertThat(list(query)).extracting(node -> node.get("id").asString()).contains(id.toString());
         }
         mvc.perform(adminRequest()).andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("숨김: 깨진 JSON은 400 INVALID_INPUT과 기본 문구")
+    void unreadableHideBodyUsesDefaultMessage() throws Exception {
+        long feedId = feed(prefix + "숨김 요청", "PUBLIC", false, false, NOW);
+        mvc.perform(patch("/api/v1/admin/feeds/" + publicId(feedId)).servletPath("/api/v1")
+                        .with(authentication(UsernamePasswordAuthenticationToken.authenticated(new AdminPrincipal(adminId), null,
+                                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")))))
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @ParameterizedTest

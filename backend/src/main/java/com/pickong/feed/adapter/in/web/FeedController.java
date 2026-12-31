@@ -113,7 +113,7 @@ public class FeedController {
     // 로그인 필수 — 비로그인 요청 시 401 반환
     @GetMapping
     public FeedPageResponse getFeeds(
-            @RequestParam @NotNull String tab,
+            @RequestParam @NotNull(message = "탭은 필수입니다.") String tab,
             @CurrentUser LoginUser user,
             @RequestParam(required = false) String cursor,
             @RequestParam @Min(value = 1, message = "limit은 1 이상이어야 합니다") @Max(value = 50, message = "limit은 50 이하이어야 합니다") int limit,
@@ -136,7 +136,7 @@ public class FeedController {
     // tab=recommended(추천: 다른 사람의 PUBLIC) | tab=following(팔로잉: 내 글 + 팔로우한 사람의 PUBLIC, FOLLOWERS)
     @GetMapping("/places")
     public List<FeedPlaceResponse> getFeedPlaces(
-            @RequestParam @NotNull String tab,
+            @RequestParam @NotNull(message = "탭은 필수입니다.") String tab,
             @CurrentUser LoginUser user,
             @RequestParam(required = false) String region) {
         // 지역 필터는 추천 탭만 (#122). 팔로잉 탭에 온 region은 읽지 않음
@@ -156,7 +156,7 @@ public class FeedController {
      */
     @GetMapping("/places/in-bounds")
     public List<FeedPlaceResponse> getFeedPlacesInBounds(
-            @RequestParam(required = false) String bbox,
+            @RequestParam String bbox,
             @RequestParam(required = false) String category,
             @CurrentUser LoginUser user) {
         BoundingBox box;

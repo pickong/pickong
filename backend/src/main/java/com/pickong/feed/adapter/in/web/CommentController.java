@@ -67,7 +67,7 @@ public class CommentController {
     @GetMapping("/{commentId}/replies")
     public CommentPageResponse getReplies(
             @PathVariable String feedId,
-            @PathVariable @Positive Long commentId,
+            @PathVariable @Positive(message = "댓글 id를 확인해 주세요.") Long commentId,
             @RequestParam(required = false) Long cursor,
             @RequestParam @Min(value = 1, message = "limit은 1 이상이어야 합니다") @Max(value = 50, message = "limit은 50 이하이어야 합니다") int limit,
             @CurrentUser(required = false) LoginUser viewer, Authentication authentication) {
@@ -84,7 +84,7 @@ public class CommentController {
     @GetMapping("/{commentId}")
     public CommentThreadResponse getComment(
             @PathVariable String feedId,
-            @PathVariable @Positive Long commentId,
+            @PathVariable @Positive(message = "댓글 id를 확인해 주세요.") Long commentId,
             @CurrentUser(required = false) LoginUser viewer, Authentication authentication) {
         CommentThread thread = commentUseCase.getThread(feedAccessQueryUseCase.idOf(feedId), commentId,
                 viewer == null ? null : viewer.userId(), isAdmin(authentication));
@@ -109,7 +109,7 @@ public class CommentController {
     @PutMapping("/{commentId}")
     public CommentResponse updateComment(
             @PathVariable String feedId,
-            @PathVariable @Positive Long commentId,
+            @PathVariable @Positive(message = "댓글 id를 확인해 주세요.") Long commentId,
             @CurrentUser LoginUser user,
             @Valid @RequestBody UpdateCommentRequest request) {
         return CommentResponse.from(
@@ -121,7 +121,7 @@ public class CommentController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteComment(
             @PathVariable String feedId,
-            @PathVariable @Positive Long commentId,
+            @PathVariable @Positive(message = "댓글 id를 확인해 주세요.") Long commentId,
             @CurrentUser LoginUser user) {
         commentUseCase.deleteComment(feedAccessQueryUseCase.idOf(feedId), commentId, user.userId());
     }
