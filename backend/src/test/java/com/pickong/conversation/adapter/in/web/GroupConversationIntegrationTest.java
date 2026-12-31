@@ -117,6 +117,12 @@ class GroupConversationIntegrationTest {
                 .andExpect(jsonPath("$.code").value("INVALID_GROUP_TITLE"));
         createGroup(me, "없는", name(1), "nobody_here").andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"));
+        mvc.perform(post("/api/v1/conversations/group").servletPath("/api/v1")
+                .with(authentication(member(me))).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"모임\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("초대할 사람을 골라 주세요."));
         createGroup(me, "열 명", names.subList(1, 10).toArray(String[]::new)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.memberCount").value(10));
     }
