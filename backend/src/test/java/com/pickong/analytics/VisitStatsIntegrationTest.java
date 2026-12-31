@@ -5,6 +5,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
@@ -107,7 +108,30 @@ class VisitStatsIntegrationTest {
         mvc.perform(post("/api/v1/visits").servletPath("/api/v1").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"visitorId\":\"" + UUID.randomUUID() + "\"}")).andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/visits").servletPath("/api/v1").with(csrf()).contentType(MediaType.APPLICATION_JSON)
-                .content("{}")).andExpect(status().isBadRequest());
+                .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("visitorId는 필수입니다."));
+    }
+
+    @Test
+    @DisplayName("출처가 200자를 넘거나 본문 형식이 틀리면 400 INVALID_INPUT")
+    void rejectsInvalidVisitBody() throws Exception {
+        mvc.perform(post("/api/v1/visits").servletPath("/api/v1").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"visitorId\":\"" + UUID.randomUUID() + "\",\"source\":\"" + "a".repeat(201) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("source는 200자 이하여야 합니다."));
+        mvc.perform(post("/api/v1/visits").servletPath("/api/v1").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"visitorId\":\"not-a-uuid\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(post("/api/v1/visits").servletPath("/api/v1").with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test

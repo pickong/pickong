@@ -60,6 +60,10 @@ class ContentPerformanceApiIntegrationTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
         mvc.perform(admin(get("/api/v1/admin/stats/contents").servletPath("/api/v1").param("limit", "11")))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+        mvc.perform(admin(get("/api/v1/admin/stats/contents").servletPath("/api/v1").param("days", "abc")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test
