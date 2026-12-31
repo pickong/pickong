@@ -116,6 +116,7 @@ pickong/
 - 입력값 검증 실패는 400 + `code: "INVALID_INPUT"`. 필드별 오류가 필요하면 `errors: [{ "field", "message" }]`를 추가합니다 (제안).
 - 모든 오류는 이 형식으로 나갑니다. 업무 오류(`BusinessException`)뿐 아니라 Spring이 요청을 처리하다 낸 예외도 `GlobalExceptionHandler`가 바꾸고, 처리하지 못한 예외는 500 `INTERNAL_SERVER_ERROR`로 응답합니다(#637).
 - `message`에는 오류 코드의 문구나 직접 쓴 검증 메시지만 넣습니다. 예외 원문(클래스 이름 · 입력값 · SQL)은 넣지 않고 서버 로그에만 남깁니다.
+- 필수 파라미터 누락과 경로 · 쿼리 값의 타입 오류는 `INVALID_INPUT`의 기본 문구(`입력값을 확인해 주세요.`)를 씁니다. 파라미터 이름은 `message`에 넣지 않습니다(#638). 대부분의 파라미터는 사용자가 직접 의도해서 넣는 값이 아닙니다.
 
 | 상태 | 언제 |
 | --- | --- |
@@ -1096,7 +1097,7 @@ DB는 `collections.sale_enabled`와 `collection_versions` · `collection_version
 | --- | --- | --- |
 | `GET /admin/accounts` | | 200 `AdminAccount[]`. 최고 관리자는 모두, 관리자는 본인과 스태프. 등급 높은 순 → 아이디 순 |
 | `GET /admin/accounts/{id}` | | 200 `AdminAccount` |
-| `GET /admin/accounts/{id}/actions?page=` | `page`는 0부터, 50건씩 | 200 `{items, hasNext}`. 그 관리자가 한 작업만 최신순이며 항목 형식은 `GET /admin/audit-logs`와 같습니다 |
+| `GET /admin/accounts/{id}/actions?page=` | `page`는 0부터, 50건씩 | 200 `{items, hasNext}`. 그 관리자가 한 작업만 최신순이며 항목 형식은 `GET /admin/audit-logs`와 같습니다. `page`가 정수가 아니면 400 `INVALID_INPUT` |
 | `POST /admin/accounts` | `{username, password, role}`. `role`은 `OPERATOR` · `STAFF` | 201 `AdminAccount`. 400 `INVALID_ADMIN_USERNAME` · `INVALID_ADMIN_PASSWORD`, 409 `ADMIN_USERNAME_TAKEN` |
 | `POST /admin/accounts/{id}/suspend` | `{reason}` 필수 | 200 `AdminAccount`. 무기한 정지. 400 `INVALID_ADMIN_REASON`, 409 `ADMIN_STATUS_CONFLICT`(ACTIVE가 아님) |
 | `POST /admin/accounts/{id}/restore` | | 200 `AdminAccount`. 409 `ADMIN_STATUS_CONFLICT`(정지 상태가 아님) |
@@ -1114,8 +1115,8 @@ DB는 `collections.sale_enabled`와 `collection_versions` · `collection_version
 
 | Method · 경로 | 요청 | 성공 · 주요 오류 |
 | --- | --- | --- |
-| `GET /admin/access-logs` | `event?`(`LOGIN_SUCCESS` · `LOGIN_FAILURE` · `LOGOUT`), `ip?`, `username?`, `adminId?`, `from?` · `to?`(한국 날짜, 양 끝 포함), `page`(0부터, 50건씩) | 200 `{items, hasNext}`. 최신순 |
-| `GET /admin/ip-blocks` | `status?`(`ACTIVE` 기본 · `ENDED`), `page` | 200 `AdminIpBlock[]`, 50건씩 최신순 |
+| `GET /admin/access-logs` | `event?`(`LOGIN_SUCCESS` · `LOGIN_FAILURE` · `LOGOUT`), `ip?`, `username?`, `adminId?`, `from?` · `to?`(한국 날짜, 양 끝 포함), `page`(0부터, 50건씩) | 200 `{items, hasNext}`. 최신순. `from` · `to`가 날짜가 아니거나 `page`가 정수가 아니거나 `adminId`가 양의 정수가 아니면 400 `INVALID_INPUT` |
+| `GET /admin/ip-blocks` | `status?`(`ACTIVE` 기본 · `ENDED`), `page` | 200 `AdminIpBlock[]`, 50건씩 최신순. `page`가 정수가 아니면 400 `INVALID_INPUT` |
 | `POST /admin/ip-blocks` | `{ip, duration, reason}`. `duration`은 `1H` · `1D` · `7D` · `30D` · `PERMANENT` | 201 `AdminIpBlock`. 400 `INVALID_IP` · `CANNOT_BLOCK_OWN_IP` · `INVALID_ADMIN_REASON`, 409 `ADMIN_IP_ALREADY_BLOCKED` |
 | `DELETE /admin/ip-blocks/{id}` | 선택 본문 `{reason}` | 200 `AdminIpBlock`. 403 `FORBIDDEN`(관리자가 최고 관리자의 차단을 풀 때), 409 `ADMIN_IP_BLOCK_ENDED` |
 

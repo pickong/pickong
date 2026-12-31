@@ -207,6 +207,22 @@ class AdminAccountHttpIntegrationTest {
     }
 
     @Test
+    @DisplayName("계정 작업 기록의 쪽 번호 형식과 깨진 본문은 400 INVALID_INPUT")
+    void rejectsInvalidAccountInput() throws Exception {
+        long operator = admin("OPERATOR");
+        long staff = admin("STAFF");
+
+        mvc.perform(as(operator, get("/api/v1/admin/accounts/{id}/actions", staff).param("page", "abc")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(as(operator, json(post("/api/v1/admin/accounts"), "{")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+    }
+
+    @Test
     @DisplayName("스태프는 경고 · 기간 정지만 하고 영구 정지는 403, 분석 · 크리에이터 · 환불 메뉴는 403")
     void staffLimits() throws Exception {
         long staff = admin("STAFF");
