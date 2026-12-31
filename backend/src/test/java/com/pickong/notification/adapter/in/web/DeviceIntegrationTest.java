@@ -162,7 +162,23 @@ class DeviceIntegrationTest {
         mvc.perform(patch(PATH + "/" + mine).servletPath("/api/v1").with(csrf()).cookie(myCookie)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"pushEnabled\":0}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(post(PATH).servletPath("/api/v1").with(csrf()).cookie(myCookie)
+                        .contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(post(PATH).servletPath("/api/v1").with(csrf()).cookie(myCookie)
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(patch(PATH + "/" + mine).servletPath("/api/v1").with(csrf()).cookie(myCookie)
+                        .contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         mvc.perform(patch(PATH + "/" + id).servletPath("/api/v1").with(csrf()).cookie(myCookie)
                         .contentType(MediaType.APPLICATION_JSON).content("{\"pushEnabled\":false}"))
                 .andExpect(status().isNotFound())
