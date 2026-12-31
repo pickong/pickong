@@ -220,13 +220,38 @@ class NotificationIntegrationTest {
     }
 
     @Test
-    @DisplayName("로그인 없이 401, size 범위 밖이면 400")
+    @DisplayName("로그인 없이 401, cursor · size를 빼도 목록은 조회되고, 잘못된 값은 400")
     void validation() throws Exception {
         mvc.perform(get("/api/v1/notifications").servletPath("/api/v1"))
                 .andExpect(status().isUnauthorized());
-        list(me, "?size=0").andExpect(status().isBadRequest());
-        list(me, "?size=51").andExpect(status().isBadRequest());
-        list(me, "?cursor=0").andExpect(status().isBadRequest());
+        list(me, "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items").isArray());
+        list(me, "?size=0")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("size는 1 이상이어야 합니다"));
+        list(me, "?size=51")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("size는 50 이하이어야 합니다"));
+        list(me, "?cursor=0")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("cursor를 확인해 주세요."));
+        list(me, "?cursor=abc")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        list(me, "?size=x")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(patch("/api/v1/notifications/abc/read").servletPath("/api/v1")
+                        .with(authentication(member(me))).with(csrf()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test
