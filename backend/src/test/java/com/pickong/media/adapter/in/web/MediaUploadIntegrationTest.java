@@ -139,7 +139,37 @@ class MediaUploadIntegrationTest {
                         .content("{\"contentType\": \"image/jpeg\"}")
                         .with(csrf())
                         .with(authentication(member(me))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("파일 크기는 필수입니다"));
+    }
+
+    @Test
+    @DisplayName("발급: 깨진 JSON은 400 INVALID_INPUT과 기본 문구")
+    void issueBrokenJsonUsesDefaultMessage() throws Exception {
+        mvc.perform(post("/api/v1/media/presigned").servletPath("/api/v1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{")
+                        .with(csrf())
+                        .with(authentication(member(me))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+    }
+
+    @Test
+    @DisplayName("확인: 0 이하 id는 사진 id 메시지, 숫자가 아니면 기본 문구")
+    void confirmRejectsInvalidMediaId() throws Exception {
+        confirm(me, 0L)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("사진 id를 확인해 주세요."));
+        mvc.perform(post("/api/v1/media/abc/confirm").servletPath("/api/v1")
+                        .with(csrf())
+                        .with(authentication(member(me))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test

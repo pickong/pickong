@@ -85,7 +85,9 @@ class MediaDeleteIntegrationTest {
 
         delete(me, others).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("MEDIA_NOT_FOUND"));
         delete(me, Long.MAX_VALUE).andExpect(status().isNotFound());
-        delete(me, 0L).andExpect(status().isBadRequest());
+        delete(me, 0L).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("사진 id를 확인해 주세요."));
         mvc.perform(MockMvcRequestBuilders.delete("/api/v1/media/" + others)
                         .servletPath("/api/v1").with(csrf()))
                 .andExpect(status().isUnauthorized());

@@ -49,14 +49,14 @@ public class MediaController {
 
     // 업로드 확인 — 200. 같은 요청을 다시 보내도 같은 결과
     @PostMapping("/{mediaId}/confirm")
-    public MediaResponse confirmUpload(@CurrentUser LoginUser user, @PathVariable @Positive Long mediaId) {
+    public MediaResponse confirmUpload(@CurrentUser LoginUser user, @PathVariable @Positive(message = "사진 id를 확인해 주세요.") Long mediaId) {
         return MediaResponse.from(mediaUploadUseCase.confirmUpload(user.userId(), mediaId));
     }
 
     // 사진 삭제 — 204 No Content. 없거나 남의 사진 404, 게시물 사진이 아님 400, 게시물에 붙어 있음 409 (#172)
     @DeleteMapping("/{mediaId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@CurrentUser LoginUser user, @PathVariable @Positive Long mediaId) {
+    public void delete(@CurrentUser LoginUser user, @PathVariable @Positive(message = "사진 id를 확인해 주세요.") Long mediaId) {
         mediaDeleteUseCase.delete(user.userId(), mediaId);
     }
 }
