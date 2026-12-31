@@ -2,16 +2,13 @@ package com.pickong.moderation.adapter.in.web.admin;
 
 import com.pickong.common.error.BusinessException;
 import com.pickong.common.error.CommonErrorCode;
-import com.pickong.common.error.ErrorResponse;
 import com.pickong.common.security.AdminPrincipal;
 import com.pickong.common.security.CurrentAdmin;
 import com.pickong.moderation.application.port.in.SanctionUseCase;
 import com.pickong.moderation.application.port.in.UserAdminQueryUseCase;
 import java.util.List;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -57,13 +54,6 @@ public class AdminUserController {
     public void revoke(@CurrentAdmin AdminPrincipal admin, @PathVariable String userId, @PathVariable String sanctionId,
             @RequestBody(required = false) RevokeSanctionRequest request) {
         sanctions.revoke(identifier(userId), identifier(sanctionId), admin.adminId(), request == null ? null : request.reason());
-    }
-
-    /** 잘못된 JSON도 이 API의 공통 오류 형식을 유지합니다. 다른 컨트롤러의 처리는 바꾸지 않습니다. */
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public ErrorResponse unreadableBody(HttpMessageNotReadableException exception) {
-        return ErrorResponse.of(CommonErrorCode.INVALID_INPUT);
     }
 
     private static long identifier(String raw) {

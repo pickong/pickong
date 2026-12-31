@@ -240,12 +240,19 @@ class AdminUserIntegrationTest {
     }
 
     @Test
+    void listWithoutQueryOrFilterSucceeds() throws Exception {
+        mvc.perform(request())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
     void invalidFilterUsesCommonErrorContract() throws Exception {
         mvc.perform(request().param("filter", "ACTIVE"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
-                .andExpect(jsonPath("$.message").isNotEmpty());
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test
