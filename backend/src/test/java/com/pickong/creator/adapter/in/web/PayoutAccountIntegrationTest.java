@@ -227,7 +227,17 @@ class PayoutAccountIntegrationTest {
     void rejectsInvalidInput(String bank, String number, String holder) throws Exception {
         putAccount(access, body(bank, number, holder))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        assertThat(count(me)).isZero();
+    }
+
+    @Test
+    void rejectsUnreadablePayoutBody() throws Exception {
+        putAccount(access, "{")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         assertThat(count(me)).isZero();
     }
 

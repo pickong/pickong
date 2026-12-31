@@ -97,12 +97,25 @@ class CreatorWriteControllerTest {
         authenticate(new LoginUser(11L));
         mvc.perform(post("/creators/apply").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"category\":true,\"intro\":\"1234567890\",\"plan\":\"계획\"}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(post("/creators/apply").contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
 
         authenticate(new AdminPrincipal(12L));
         mvc.perform(patch("/admin/creators/apply/f7a49b9d-716d-49d4-85d1-32ec1bb4fd45")
                         .contentType(MediaType.APPLICATION_JSON).content("{\"approve\":\"true\"}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(patch("/admin/creators/apply/f7a49b9d-716d-49d4-85d1-32ec1bb4fd45")
+                        .contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         verifyNoInteractions(members, reviews);
     }
 

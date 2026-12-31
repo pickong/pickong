@@ -75,7 +75,7 @@ public class AdminCreatorApplicationController {
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public ErrorResponse databaseReadFailure(RuntimeException failure) {
         log.error("관리자 크리에이터 신청 데이터 처리 실패 ({})", failure.getClass().getSimpleName());
-        return new ErrorResponse(500, "INTERNAL_SERVER_ERROR", "서버 오류가 발생했습니다");
+        return ErrorResponse.of(CommonErrorCode.INTERNAL_SERVER_ERROR);
     }
 
     private static ApplicationList parseStatus(List<String> values) {
