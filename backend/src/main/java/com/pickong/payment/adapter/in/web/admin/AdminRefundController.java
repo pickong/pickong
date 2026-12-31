@@ -47,7 +47,9 @@ public class AdminRefundController {
         return ResponseEntity.status(status).body(AdminRefundResponse.from(result));
     }
 
-    public record ReviewRequest(@NotNull Boolean approve, @Size(max = 300) String rejectReason) {
+    public record ReviewRequest(
+            @NotNull(message = "승인 여부는 필수입니다.") Boolean approve,
+            @Size(max = 300, message = "거절 사유는 300자 이하여야 합니다.") String rejectReason) {
     }
 
     private static long purchaseId(String raw) {

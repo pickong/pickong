@@ -271,6 +271,93 @@ class PaymentHttpIntegrationTest {
     }
 
     @Test
+    void rejectsInvalidPrepareConfirmAndRefundReviewInputs() throws Exception {
+        mvc.perform(post("/api/v1/payments/prepare").servletPath("/api/v1").with(csrf())
+                        .with(authentication(member(buyer))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetId\":\"collection-1\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("결제 목적은 필수입니다."));
+        mvc.perform(post("/api/v1/payments/prepare").servletPath("/api/v1").with(csrf())
+                        .with(authentication(member(buyer))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"purpose\":\"COLLECTION\",\"targetId\":\" \"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("결제 대상은 필수입니다."));
+        mvc.perform(post("/api/v1/payments/prepare").servletPath("/api/v1").with(csrf())
+                        .with(authentication(member(buyer))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(post("/api/v1/payments/prepare").servletPath("/api/v1").with(csrf())
+                        .with(authentication(member(buyer))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"purpose\":\"NONE\",\"targetId\":\"collection-1\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+
+        mvc.perform(post("/api/v1/payments/confirm").servletPath("/api/v1").with(csrf())
+                        .with(authentication(member(buyer))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"paymentKey\":\"pay-key\",\"amount\":500}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("주문 번호는 필수입니다."));
+        mvc.perform(post("/api/v1/payments/confirm").servletPath("/api/v1").with(csrf())
+                        .with(authentication(member(buyer))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":\"order-1\",\"amount\":500}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("결제 키는 필수입니다."));
+        mvc.perform(post("/api/v1/payments/confirm").servletPath("/api/v1").with(csrf())
+                        .with(authentication(member(buyer))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":\"order-1\",\"paymentKey\":\"pay-key\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("결제 금액은 필수입니다."));
+        mvc.perform(post("/api/v1/payments/confirm").servletPath("/api/v1").with(csrf())
+                        .with(authentication(member(buyer))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":\"order-1\",\"paymentKey\":\"pay-key\",\"amount\":0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("결제 금액은 1 이상이어야 합니다."));
+        mvc.perform(post("/api/v1/payments/confirm").servletPath("/api/v1").with(csrf())
+                        .with(authentication(member(buyer))).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"orderId\":\"order-1\",\"paymentKey\":\"pay-key\",\"amount\":\"x\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+
+        var item = newRefund();
+        mvc.perform(get("/api/v1/admin/refunds").servletPath("/api/v1").session(adminSession()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(Long.toString(item.purchaseId())));
+        mvc.perform(get("/api/v1/admin/refunds").servletPath("/api/v1").param("status", "NONE").session(adminSession()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(post("/api/v1/admin/refunds/" + item.purchaseId()).servletPath("/api/v1").with(csrf())
+                        .session(adminSession()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"rejectReason\":\"사유\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("승인 여부는 필수입니다."));
+        mvc.perform(post("/api/v1/admin/refunds/" + item.purchaseId()).servletPath("/api/v1").with(csrf())
+                        .session(adminSession()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"approve\":false,\"rejectReason\":\"" + "가".repeat(301) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("거절 사유는 300자 이하여야 합니다."));
+        mvc.perform(post("/api/v1/admin/refunds/" + item.purchaseId()).servletPath("/api/v1").with(csrf())
+                        .session(adminSession()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        assertThat(refundStatus(item)).isEqualTo("REQUESTED");
+    }
+
+    @Test
     void rejectsPrepareAndDoesNotCreateAPurchaseWhenTheSaleIsNotAllowed() throws Exception {
         approveCreator(seller, true);
         String draft = collectionId(create(seller, "{\"title\":\"draft\",\"visibility\":\"PUBLIC\",\"price\":500}"));
