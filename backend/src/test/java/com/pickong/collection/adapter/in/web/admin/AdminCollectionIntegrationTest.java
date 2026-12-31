@@ -79,6 +79,25 @@ class AdminCollectionIntegrationTest {
     }
 
     @Test
+    void listsWithoutQueryAndRejectsInvalidFilterPageAndBody() throws Exception {
+        mvc.perform(get(PATH).servletPath(BASE).with(authentication(asAdmin(staff))))
+                .andExpect(status().isOk());
+        mvc.perform(get(PATH).servletPath(BASE).param("page", "abc").with(authentication(asAdmin(staff))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(get(PATH).servletPath(BASE).param("filter", "UNKNOWN").with(authentication(asAdmin(staff))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mvc.perform(patch(PATH + "/{id}", paid).servletPath(BASE).with(authentication(asAdmin(staff))).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+    }
+
+    @Test
     void separatesRefundedPurchasesAndRoundsTheAverageToOneDecimal() throws Exception {
         // 구매 3건(별점 4, 5, 5)과 환불 1건 → 전체 구매 4, 판매 3, 평균 4.7이어야 됨
         long collectionId = jdbc.queryForObject("SELECT id FROM collections WHERE public_id = ?", Long.class, paid);
