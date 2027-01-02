@@ -360,7 +360,25 @@ class PurchaseHttpIntegrationTest {
                 .andExpect(jsonPath("$.code").value("PURCHASE_NOT_FOUND"));
         mvc.perform(get(refundPath()).servletPath("/api/v1").with(authentication(member(other))))
                 .andExpect(status().isNotFound());
-        requestRefund(buyer, "INVALID").andExpect(status().isBadRequest());
+        requestRefund(buyer, "INVALID").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("환불 사유를 확인해 주세요."));
+        mvc.perform(post(refundPath()).servletPath("/api/v1").with(csrf()).with(authentication(member(buyer)))
+                .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("환불 사유는 필수입니다."));
+        mvc.perform(post(refundPath()).servletPath("/api/v1").with(csrf()).with(authentication(member(buyer)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"DUPLICATE\",\"detail\":\"" + "a".repeat(301) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("자세한 내용은 300자 이하여야 합니다."));
+        mvc.perform(post(refundPath()).servletPath("/api/v1").with(csrf()).with(authentication(member(buyer)))
+                .contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         mvc.perform(post(refundPath()).servletPath("/api/v1").with(authentication(member(buyer)))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"DUPLICATE\"}"))
                 .andExpect(status().isForbidden());
