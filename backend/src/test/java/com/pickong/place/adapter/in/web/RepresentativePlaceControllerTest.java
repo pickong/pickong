@@ -60,10 +60,16 @@ class RepresentativePlaceControllerTest {
     @DisplayName("칸마다 후보를 순서대로 돌려준다")
     void cells() throws Exception {
         given(representatives.findRepresentatives(
+                new RepresentativePlaceQuery(new BoundingBox(127, 37.4, 127.1, 37.5), 14, null, 7L)))
+                .willReturn(List.of());
+        given(representatives.findRepresentatives(
                 new RepresentativePlaceQuery(new BoundingBox(127, 37.4, 127.1, 37.5), 14, "CAFE", 7L)))
                 .willReturn(List.of(new RepresentativeCell(List.of(new RepresentativeCell.Candidate(
                         new PlaceMapItem(PUBLIC_ID, "카페", "서울", 37.45, 127.05, "CAFE", "SYSTEM"), 1)))));
 
+        mockMvc.perform(get("/places/representatives").param("bbox", "127,37.4,127.1,37.5").param("zoom", "14"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cells").isArray());
         mockMvc.perform(get("/places/representatives").param("bbox", "127,37.4,127.1,37.5").param("zoom", "14").param("category", "CAFE"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cells[0].places[0].id").value(PUBLIC_ID.toString()))
@@ -78,7 +84,7 @@ class RepresentativePlaceControllerTest {
     @DisplayName("bbox · zoom이 없거나 형식이 틀리면 400")
     void invalid() throws Exception {
         String bbox = "127,37.4,127.1,37.5";
-        String[][] cases = {{null, "14"}, {bbox, null}, {bbox, "14.5"}, {"127,37", "14"}, {"a,b,c,d", "14"},
+        String[][] cases = {{null, "14"}, {bbox, null}, {"", "14"}, {bbox, "14.5"}, {"127,37", "14"}, {"a,b,c,d", "14"},
             {"NaN,37.4,127.1,37.5", "14"}, {"127.1,37.4,127,37.5", "14"}};
         for (String[] c : cases) {
             var request = get("/places/representatives");
@@ -88,7 +94,9 @@ class RepresentativePlaceControllerTest {
             if (c[1] != null) {
                 request.param("zoom", c[1]);
             }
-            mockMvc.perform(request).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+            mockMvc.perform(request).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         }
         verifyNoInteractions(representatives);
     }

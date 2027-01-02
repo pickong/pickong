@@ -33,12 +33,9 @@ public class RepresentativePlaceController {
     @GetMapping("/places/representatives")
     public RepresentativePlacesResponse representatives(
             @CurrentUser LoginUser viewer,
-            @RequestParam(required = false) String bbox,
-            @RequestParam(required = false) Integer zoom,
+            @RequestParam String bbox,
+            @RequestParam Integer zoom,
             @RequestParam(required = false) String category) {
-        if (zoom == null) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT);
-        }
         return RepresentativePlacesResponse.from(representatives.findRepresentatives(
                 new RepresentativePlaceQuery(area(bbox), zoom, category, viewer.userId())));
     }
@@ -47,7 +44,7 @@ public class RepresentativePlaceController {
         try {
             return BoundingBox.parse(bbox);
         } catch (IllegalArgumentException exception) {
-            // 없음, 네 값이 아님, NumberFormatException(숫자 아님), 좌표 범위 · 순서 오류
+            // 빈 값, 네 값이 아님, NumberFormatException(숫자 아님), 좌표 범위 · 순서 오류
             throw new BusinessException(CommonErrorCode.INVALID_INPUT);
         }
     }

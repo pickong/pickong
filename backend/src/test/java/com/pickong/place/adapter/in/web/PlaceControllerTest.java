@@ -65,7 +65,8 @@ class PlaceControllerTest {
             }
             mockMvc.perform(request)
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                    .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                    .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         }
         verifyNoInteractions(places);
     }
@@ -156,7 +157,9 @@ class PlaceControllerTest {
                 .andExpect(status().isOk());
         verify(places).findMap(query);
         mockMvc.perform(get("/places").param("bbox", "126,37,127,38").param("zoom", "15.5"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
     }
 
     @Test

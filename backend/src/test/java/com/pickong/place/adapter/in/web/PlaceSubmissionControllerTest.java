@@ -96,7 +96,14 @@ class PlaceSubmissionControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"책방\",\"category\":\"SHOP\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
+        mockMvc.perform(post("/place-submissions")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value("입력값을 확인해 주세요."));
         verify(placeSubmissions, never()).submit(any());
     }
 
